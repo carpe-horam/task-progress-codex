@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.11 — 2026-12-02
+
+[发布说明](docs/releases/0.3.11.md)
+
+- Cindy 默认使用宿主原生子智能体，需要跨轮复用执行会话时使用 Orca Worker。
+- Cindy、Codex 和 DeepSeekRuntime 统一更新至 0.3.11。
+
 ## 0.3.10 — 2026-11-28
 
 [发布说明](docs/releases/0.3.10.md)

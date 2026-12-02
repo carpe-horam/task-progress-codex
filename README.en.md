@@ -90,7 +90,7 @@ The terminal command without selection arguments shows the local task catalogue.
 | **Adding work mid-task** | “Queue the user documentation for after the current task.” |
 | **Preparing a handoff** | “Check for unresolved tasks, summarize the acceptance results, then open the progress panel so I can export a report.” |
 
-In Cindy, the Lead delegates approved work to an Orca Worker and reviews its report in the main task tree. Independent requests enter the queue until the Lead activates them. [Cindy Orca Worker workflow](plugins/task-progress/skills/track-progress/references/cindy-orca-worker.md) (Chinese).
+Cindy delegates to native subagents by default. When follow-on work needs the same execution session and its context, the Lead creates or reuses an Orca Worker and reviews the result in the main task tree. [Cindy Orca Worker workflow](plugins/task-progress/skills/track-progress/references/cindy-orca-worker.md).
 
 ## How it fits into your workflow
 

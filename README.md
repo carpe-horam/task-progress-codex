@@ -93,7 +93,7 @@ python3 plugins/task-progress/progress_widget.py --ensure-service
 | **临时插入工作** | “把整理使用文档加入队列，当前任务完成后再做。” |
 | **交付与复盘** | “检查是否还有未解决任务，汇总验收结果，然后打开进度面板供我导出报告。” |
 
-Cindy Lead 获准委派时，为一次性子任务和跨阶段工作包创建或复用 Orca Worker。Worker 可在获派范围内按授权使用原生子智能体。Lead 的 Task Progress 任务树保留为主账本，Worker 的回报与内部记录作为验收证据。具体步骤见 [Cindy Orca Worker 路由](plugins/task-progress/skills/track-progress/references/cindy-orca-worker.md)。
+Cindy 默认委派给宿主原生子智能体。后续轮次需要复用同一执行会话及其上下文时，Lead 创建或复用 Orca Worker，并在主任务树记录回执及验收。详见 [Cindy Orca Worker 路由](plugins/task-progress/skills/track-progress/references/cindy-orca-worker.md)。
 
 ## 它如何与你的智能体配合
 

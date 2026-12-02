@@ -29,7 +29,7 @@
 </div>
 </div></div>
 <div class="playground-controls"><div><span class="kicker" id="scenario-step">DEMO CONTROLS</span><p id="scenario-description"><span id="event-message" role="status" aria-live="polite">你来推进，面板实时响应。</span></p></div><div class="demo-controls"><button class="button primary small" id="advance">推进一步 <span>→</span></button><button class="button secondary small" id="autoplay" aria-pressed="false">▷ 自动演示</button><button class="reset" id="reset" aria-label="重置当前演示">↻ 重置</button></div></div>
-<p class="demo-disclaimer">演示使用插件界面和模拟任务。并行场景展示原生子智能体流程。Cindy Lead 通过 Orca Worker 委派，并将独立请求排队。导出报告请在安装后的面板中操作。<a href="guide.html">阅读使用手册 ↗</a></p>
+<p class="demo-disclaimer">演示使用插件界面和模拟任务。并行场景展示原生子智能体流程。Cindy 默认使用原生子智能体，跨轮复用执行会话时使用 Orca Worker。导出报告请在安装后的面板中操作。<a href="guide.html">阅读使用手册 ↗</a></p>
 </section>
 <section id="features" class="features shell">
 <div class="section-top"><div><h2>从拆分工作到验收结果</h2></div></div>
@@ -71,7 +71,7 @@ codex plugin add task-progress@task-progress-codex</code></pre>
     </div>
   </div>
 </section>
-<section class="faq shell" id="faq"><div><span class="kicker">常见问题</span><h2>开始之前，<br>你可能想知道。</h2></div><div class="faq-list"><details><summary>它会替我自动执行任务吗？<span>+</span></summary><p>宿主中的智能体负责规划、执行和协调。Task Progress 记录任务状态、依赖和证据。Cindy Lead 可以在获准后委派给 Orca Worker，再根据回报验收结果。</p></details><details><summary>我的任务数据保存在哪里？<span>+</span></summary><p>任务数据保存在本机，各个会话分别记录进度。你可以通过面板导出 Excel 和 HTML 报告。</p></details><details><summary>进度 100%，就代表全部完成了吗？<span>+</span></summary><p>百分比表示已解决且验收完成的叶任务比例。子任务全部完成后，仍需要主会话对整体结果做综合验收。</p></details><details><summary>适合用在哪些任务里？<span>+</span></summary><p>功能开发、Bug 排查、重构和多智能体协作，都适合用它跟踪多步骤工作。简单问答不需要建立任务树。</p></details></div></section>
+<section class="faq shell" id="faq"><div><span class="kicker">常见问题</span><h2>开始之前，<br>你可能想知道。</h2></div><div class="faq-list"><details><summary>它会替我自动执行任务吗？<span>+</span></summary><p>宿主中的智能体负责规划、执行和协调。Task Progress 记录任务状态、依赖和证据。Cindy Lead 获准后可委派给原生子智能体，需要跨轮复用时可选择 Orca Worker，并独立验收结果。</p></details><details><summary>我的任务数据保存在哪里？<span>+</span></summary><p>任务数据保存在本机，各个会话分别记录进度。你可以通过面板导出 Excel 和 HTML 报告。</p></details><details><summary>进度 100%，就代表全部完成了吗？<span>+</span></summary><p>百分比表示已解决且验收完成的叶任务比例。子任务全部完成后，仍需要主会话对整体结果做综合验收。</p></details><details><summary>适合用在哪些任务里？<span>+</span></summary><p>功能开发、Bug 排查、重构和多智能体协作，都适合用它跟踪多步骤工作。简单问答不需要建立任务树。</p></details></div></section>
 </main>
 <footer class="site-footer shell"><a class="brand" href="#"><span class="brand-icon">⌘</span> Task Progress</a><span>Cindy · Codex · DeepSeekRuntime</span><div><a href="guide.html">交互手册</a><a href="https://github.com/carpe-horam/task-progress-codex/issues">反馈</a><a href="https://github.com/carpe-horam/task-progress-codex/blob/main/LICENSE">MIT License</a></div></footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
