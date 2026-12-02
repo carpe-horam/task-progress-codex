@@ -60,9 +60,9 @@ class CindyPrepareTest(unittest.TestCase):
             self.assertIn(f"description: {skill['description']}", frontmatter)
             packaged_skill = stage / skill["dir"]
             shared_skill = SHARED / "skills/track-progress"
-            self.assertIn("Cindy Lead 发起的委派统一走", skill_file.read_text())
+            self.assertIn("Cindy 默认使用宿主原生子智能体", skill_file.read_text())
             route = Path("references/cindy-orca-worker.md")
-            self.assertIn("一次性子任务和跨阶段工作包均使用 Orca Worker",
+            self.assertIn("后续轮次复用同一执行会话及其上下文时",
                           (packaged_skill / route).read_text())
             entrypoints = ("delegation", "htn-planning", "htn-dispatch", "htn-retry",
                            "htn-review", "legacy-linear", "request-routing", "startup")

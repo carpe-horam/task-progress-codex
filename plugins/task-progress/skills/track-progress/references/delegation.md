@@ -1,6 +1,6 @@
 ## 协作原则
 
-先判定宿主角色。[Cindy Orca Worker 路由](cindy-orca-worker.md) 适用于 Cindy Lead 的所有委派，包含一次性叶任务和持续工作包。Cindy Lead 用 `main_session` 记录协调和验收，由 Orca Worker 实施。下文原生派发及绑定流程适用于非 Cindy 宿主及 Orca Worker 获派范围内的分工。
+Cindy 默认按下文使用宿主原生派发。只有任务需要把后续轮次交给同一执行会话并保留上下文时，Cindy Lead 才走 [Cindy Orca Worker 路由](cindy-orca-worker.md)，以 `main_session` 记录协调和验收。任务复杂、横跨多个阶段或只需向当前 attempt 补充信息，不单独构成使用 Orca 的理由。Orca Worker 内部及非 Cindy 宿主沿用原生流程。
 
 ### 主会话与子智能体的职责边界
 
@@ -20,6 +20,6 @@
 
 每个执行尝试启动时，必须在 `assignment` 中记录 `execution_mode`。先读 `get_progress(view="overview")` 的顶层 `protocol_capabilities`；仅在返回 `assignment_sources_v1` 后使用 `model_source` / `reasoning_effort_source`，仅在返回 `fork_context_v1` 后依其新语义记录 `fork_turns`。有明确选择值可省略 source（服务端按值只读推为 explicit），继承默认填 `inherited` 且不带具体值，未获知填 `unknown` 或省略；两项来源独立。值仍是调用方填报，未受 Codex 宿主核验。未返回能力标志时使用旧客户端可行路径，不发送新字段。
 
-投递与执行唤醒要分开：`collaboration.send_message` 和发往 thread 的消息只说明消息已投递，不表示 idle owner 已唤醒，也不能据此启动新的 Task Progress attempt。owner 仍在当前 attempt 工作时可把消息作为该 attempt 的上下文；若需要重新启动/唤醒它，使用实际 follow-up 工具（如 `collaboration.followup_task`），再为新 attempt 记录配置并绑定明确 owner。不要重复派发相同结果链给新 agent。
+投递与执行唤醒要分开：`collaboration.send_message` 和发往 thread 的消息只说明消息已投递，不表示 idle owner 已唤醒，也不能据此启动新的 Task Progress attempt。owner 仍在当前 attempt 工作时可把消息作为该 attempt 的上下文；需要开始新一轮并复用同一执行会话时，Cindy Lead 走 [Orca 路由](cindy-orca-worker.md)；原生流程适用的会话使用实际 follow-up 工具（如 `collaboration.followup_task`），再为新 attempt 记录配置并绑定明确 owner。不要重复派发相同结果链给新 agent。
 
 状态更新保留目标、owner、约束和当前决定即可；完整派发文本、实际调用和执行回执已在任务账本中。用户需要时再展示长工具参数和历史证据，不因一般进展重印完整派发包。

@@ -1,6 +1,6 @@
 ### 2. 获取 ready 任务并实际派发
 
-本节适用于非 Cindy 宿主及 Orca Worker 在获派范围内的原生子智能体派发。Cindy Lead 的一次性委派、工作包及后续轮次均按 [Cindy Orca Worker 路由](cindy-orca-worker.md) 创建或复用 Worker。Orca ID 仅记入回执证据，`bind_task_agent` 只接受原生 subagent ID。
+Cindy 默认走本节的原生派发流程，使用当前 harness 实际暴露的工具。以下 Codex 调用名为示例，其他 harness 使用其对应的原生工具。Cindy Lead 只有在后续轮次需要复用同一执行会话时才按 [Cindy Orca Worker 路由](cindy-orca-worker.md) 操作。Orca ID 只写入回执证据，`bind_task_agent` 使用真实原生 subagent ID。
 
 实际调用 `collaboration.spawn_agent` 前，先将任务挂到父节点、分配 `subagent`，再调用 `get_ready_tasks`；只启动 ready 叶节点。复杂工作即使只能串行仍委派，同一依赖链可顺序交给同一 agent；共享文件明确 owner 并串行交接。Task Progress 不会自动创建子智能体。
 
@@ -8,7 +8,7 @@
 
 服务端返回 `assignment_sources_v1` 且宿主只允许继承默认值时，照实传 `model_source="inherited"` / `reasoning_effort_source="inherited"`，省略具体值并继续宿主支持的派发；未知值分别记 `unknown`。没有能力标志的旧服务端仍按旧流程处理，不能伪造配置或向旧服务端发送新字段。显式选择仍须与实际派发一致；若 host 明确拒绝，则如实收尾本次 attempt。
 
-同一紧密工作链优先由同一个 worker 连续处理调查、实现和局部核验；不为阶段本身派发新 agent。新 spawn 需要 fresh 探索时明确 `fork_turns="none"`；仅当 spawn 工具确实接收完整继承上下文时才传 `all`。follow-up 复用原 owner/thread 的现有上下文；若该 host 工具未提供 `fork_turns` 字段，就省略而不推断。主会话用 `followup_task` 复用原 owner 并发起新的 attempt，配置和 attempt ID 重新记录，owner 身份保持相同。
+同一紧密工作链优先由同一个 worker 连续处理调查、实现和局部核验；不为阶段本身派发新 agent。新 spawn 需要 fresh 探索时明确 `fork_turns="none"`；仅当 spawn 工具确实接收完整继承上下文时才传 `all`。follow-up 复用原 owner/thread 的现有上下文；若该 host 工具未提供 `fork_turns` 字段，就省略而不推断。非 Cindy 主会话或 Orca Worker 在获派范围内可用 `followup_task` 复用原 owner 并发起新的 attempt，配置和 attempt ID 重新记录，owner 身份保持相同。
 
 `collaboration.send_message`、thread 消息等仅投递内容，不证明 idle worker 被唤醒。若 owner 仍在原 attempt 执行，消息可作为该 attempt 上下文，不启动新 attempt；若它已空闲且要继续执行，调用能唤醒/继续执行的 follow-up 工具。仅收到消息发送成功不能当作工作已开始或完成。
 
