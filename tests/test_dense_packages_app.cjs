@@ -17,7 +17,7 @@ async function setStatus(frame, value) {
 }
 
 const out = process.env.TASK_PROGRESS_BROWSER_ARTIFACTS || path.resolve(__dirname,
-  '../.cindy-build/ux-acceptance/native-cindy/dense-packages');
+  '../.task-progress-test-artifacts/dense-packages');
 const phase = process.env.DENSE_PACKAGE_PHASE || 'final';
 const widths = [320,390,1280];
 const checking = !phase.startsWith('baseline');
@@ -132,7 +132,7 @@ async function checkHistoryPaging(host,page,frame,fixture,name) {
   const host=await createHost();
   const report={phase,sourceAppSha256:crypto.createHash('sha256').update(fs.readFileSync(path.resolve(__dirname,'../plugins/task-progress/app.html'))).digest('hex'),
     productionHtmlSha256:crypto.createHash('sha256').update(host.html).digest('hex'),
-    source:'production app resource; isolated Python backend and headless Chrome; not a Cindy native capture',scenarios:[],issues:[]};
+    source:'production app resource; isolated Python backend and headless Chrome',scenarios:[],issues:[]};
   let activePage=null;
   const reportPath=path.join(out,phase+'-report.json');
   fs.writeFileSync(path.join(out,phase+'-status.json'),JSON.stringify({status:'running',sourceAppSha256:report.sourceAppSha256}));

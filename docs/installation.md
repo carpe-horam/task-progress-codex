@@ -2,7 +2,7 @@
 
 [返回 README](../README.md) · [发布版本](https://github.com/carpe-horam/task-progress-codex/releases/latest)
 
-Cindy 用户请参阅 [Cindy 插件构建与打包](../plugins/task-progress/cindy/README.md)。下文介绍 Codex 的安装与后台服务管理，以及 [DeepSeekRuntime bundle 的安装](#安装到-deepseekruntimedsh)。需要固定版本时，可在首次添加 Marketplace 时使用 `--ref <release-tag>`。
+下文介绍 Codex 的安装与后台服务管理，以及 [DeepSeekRuntime bundle 的安装](#安装到-deepseekruntimedsh)。需要固定版本时，可在首次添加 Marketplace 时使用 `--ref <release-tag>`。
 
 ### 平台与运行前提
 
@@ -76,7 +76,7 @@ codex plugin add task-progress@task-progress-codex
 
 会话连接和 UI 标签页仍独立，任务按 `session_id` 隔离。服务只监听环回地址，校验 Host 和 Bearer 凭据并拒绝浏览器跨域请求。桥接使用直连 HTTP，不使用系统代理，也不会自动重试可能已经执行的写请求。
 
-任务目录另外按接入宿主隔离：Codex、Cindy 和 DeepSeekRuntime 不互相展示列表、总数或历史详情，即使 Cindy 内选择 Codex 模型也仍属 Cindy。升级需同时更新来源桥接与后台服务。Cindy 按已保存的明确会话绑定补齐存量来源；无来源证据的旧记录保留在独立的“来源待确认”列表，不能将其全部当作 Codex。独立浮窗脚本可用 `--source codex|cindy|dsh|unknown` 指定正确来源；随 Cindy 打包的入口缺省 cindy，Codex 包缺省 codex。详见[来源隔离](protocol/task-source-isolation.md)。
+任务目录按接入宿主隔离：Codex 和 DeepSeekRuntime 不互相展示列表、总数或历史详情。无来源证据的旧记录保留在“来源待确认”列表；独立浮窗脚本可用 `--source codex|dsh|unknown`。详见[来源隔离](protocol/task-source-isolation.md)。
 
 安装器将后台运行文件复制到持久版本目录，插件缓存更新不会删除正在使用的文件：
 

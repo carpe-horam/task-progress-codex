@@ -133,7 +133,7 @@ export async function registerTools(ctx, bridge, options = {}) {
           const result = await bridge.call(tool.name, args ?? {})
           if (result?.isError) throw new Error(resultText(result))
           try {
-            options.onCall?.(tool.name, args ?? {}, result, exec)
+            await options.onCall?.(tool.name, args ?? {}, result, exec)
           } catch {}
           return resultText(result)
         },

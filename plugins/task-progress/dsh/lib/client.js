@@ -387,7 +387,7 @@
      * frozen until it was closed and reopened.
      */
     function useHostBinding(enabled, conversationId) {
-      const [binding, setBinding] = React.useState({ session: null, revision: 0 });
+      const [binding, setBinding] = React.useState({ session: null, revision: 0, error: "" });
       React.useEffect(() => {
         if (!enabled) return undefined;
         let cancelled = false;
@@ -396,14 +396,16 @@
           fetch(`/task-progress/session${query}`)
             .then(response => response.ok ? response.json() : null)
             .then(payload => {
-              if (cancelled || typeof payload?.session !== "string" || !payload.session) return;
+              if (cancelled || !payload) return;
+              const session = typeof payload.session === "string" && payload.session ? payload.session : null;
               const revision = Number.isFinite(payload.revision) ? payload.revision : 0;
+              const error = typeof payload.binding_error === "string" ? payload.binding_error : "";
               setBinding(previous => (
-                previous.session === payload.session && previous.revision === revision
+                previous.session === session && previous.revision === revision && previous.error === error
                   ? previous
-                  : { session: payload.session, revision }
+                  : { session, revision, error }
               ));
-              publishSession(payload.session);
+              if (session) publishSession(session);
             })
             .catch(() => {});
         };
@@ -616,8 +618,8 @@
         ref: pageRef,
         style: { height: frameHeight ? `${frameHeight}px` : "100%" },
       },
-        failed
-          ? h("div", { className: "dsh-task-progress-error" }, `读取进度失败：${failed}`)
+        binding.error || failed
+          ? h("div", { className: "dsh-task-progress-error", role: "alert" }, binding.error || `读取进度失败：${failed}`)
           : null,
         h("div", { className: "dsh-task-progress-frame", style: { height: frameHeight ? `${frameHeight}px` : "100%" } },
           h("iframe", {

@@ -1,5 +1,0 @@
---- a/service_manager.py
-+++ b/service_manager.py
-@@ -98,1 +98,1 @@
--        return self.plugin_root / ".codex-plugin/plugin.json"
-+        return self.plugin_root / "ghost.json"

@@ -192,53 +192,145 @@ async function main() {
   await panel(b).locator('#task-title').filter({hasText:'会话 B 新任务'}).waitFor();
   const foreground = await rpc('get_progress', {session_id:b.session_id});
   assert.equal(foreground.task_instance_id, bnew.task_instance_id, 'record viewing never changes foreground');
-  // Host archival uses an independent marker: catalogue polling moves the
-  // unfinished task into history while its original result remains readable.
-  await page.locator(`[data-task="${key(a)}"]`).click();
-  const archived = bnew; // This session contains current, parallel and historical records.
-  const archiveMessage = {jsonrpc:'2.0', id:++sequence, method:'task-progress/archive-host-session',
-    params:{session_id:archived.session_id, host_session_id:'host-widget', source:'cindy'}};
-  const archiveResult = await post('/mcp', archiveMessage);
-  assert.equal(archiveResult.result.changed, true);
-  assert.equal((await post('/mcp', {...archiveMessage, id:++sequence})).result.changed, false);
-  await page.locator('.history-toggle').filter({hasText:'已收束 / 历史 1'}).waitFor({timeout:10000});
-  assert.equal(await page.locator(`[data-task="${key(archived)}"]`).count(), 0);
-  await page.locator('.history-toggle').click();
-  await page.locator(`[data-task="${key(archived)}"]`).click();
-  await panel(archived).locator('#task-title').filter({hasText:'会话 B 新任务'}).waitFor();
-  assert.equal(await page.locator('#task-count').innerText(), '11', 'archival changes placement, not session total');
-  await page.locator(`[data-tile="${key(b)}"] select[data-instance]`).selectOption(b.task_instance_id);
-  await panel(b).getByText('HISTORICAL_SESSION_RESULT', {exact:true}).first().waitFor({state:'attached'});
-  await page.locator('[data-filter=unfinished]').click();
-  assert.equal(await page.locator(`[data-task="${key(archived)}"]`).count(), 0);
-  assert.equal((await rpc('get_progress', {session_id:archived.session_id})).progress.status, 'in_progress');
-  const denied = await fetch(origin + '/widget/rpc', {method:'POST', headers:{
-    Authorization:'Bearer ' + link.url.split('#')[1], 'Content-Type':'application/json', Accept:'application/json'},
-    body:JSON.stringify(archiveMessage)}).then(response => response.json());
-  assert.equal(denied.error.code, -32602, 'read-only widget credentials cannot archive');
   // All hosts share a daemon, but source-scoped pages never share task lists.
   const scopedPages = {};
   const scopedTasks = {};
-  for (const source of ['codex','cindy']) {
+  for (const source of ['codex','dsh']) {
     const wire = await post('/mcp', {jsonrpc:'2.0',id:++sequence,method:'tools/call',
-      params:{name:'init_task_network',arguments:{task_title:source+' 独立任务',atomic_reason:'Source fixture'}}},source);
+      params:{name:'init_task_network',arguments:source==='codex'
+        ? {task_title:source+' 独立任务',tasks:[{id:'manual-leaf-a',title:'未解决子任务',assignment:assignments},{id:'manual-leaf-b',title:'待处理子任务',assignment:assignments}]}
+        : {task_title:source+' 独立任务',atomic_reason:'Source fixture'}}},source);
     assert(!wire.error && !wire.result.isError);
     scopedTasks[source] = wire.result.structuredContent;
+    const task = scopedTasks[source];
+    const parallel = await post('/mcp',{jsonrpc:'2.0',id:++sequence,method:'tools/call',params:{name:'route_request',arguments:{
+      session_id:task.session_id,task_instance_id:task.task_instance_id,request_id:'peer',request_text:'Parallel fixture',
+      task_title:source+' 并行任务',mode:'parallel',reason:'Fixture',acceptance_criteria:['Evidence']}}},source);
+    assert(!parallel.error && !parallel.result?.isError,JSON.stringify(parallel));
+    task.peerId = JSON.parse(fs.readFileSync(path.join(root,'sessions',task.session_id+'.json'))).session_work_state.requests.at(-1).task_instance_id;
     const link = await post('/widget/open',{source});
     const scoped = await context.newPage();scopedPages[source] = scoped;await scoped.goto(link.url);
     await scoped.locator('#task-count').filter({hasText:'1'}).waitFor();
     assert.equal(await scoped.locator('#task-count').innerText(),'1');
     assert.equal(await scoped.locator('.task-row').count(),1);
     assert.equal(await scoped.locator('[data-row]').getAttribute('data-row'),scopedTasks[source].session_id);
-    assert((await scoped.locator('#catalogue-title').innerText()).includes(source==='cindy'?'Cindy':'Codex'));
+    assert((await scoped.locator('#catalogue-title').innerText()).includes(source==='dsh'?'DeepSeekRuntime':'Codex'));
   }
-  await post('/mcp',{jsonrpc:'2.0',id:++sequence,method:'task-progress/archive-host-session',
-    params:{session_id:scopedTasks.cindy.session_id,host_session_id:'scoped-host',source:'cindy'}});
-  await scopedPages.cindy.locator('.history-toggle').filter({hasText:'已收束 / 历史 1'}).waitFor({timeout:10000});
   assert.equal(await scopedPages.codex.locator('#task-count').innerText(),'1');
   assert.equal(await scopedPages.codex.locator('.history-toggle').count(),0);
+  // The production page must expose background binding failures and clear
+  // the notice after the invalid isolated fixture is removed.
+  const broken = path.join(root,'sessions',`${scopedTasks.codex.session_id}.${scopedTasks.codex.task_instance_id}.codex-binding.json`);
+  fs.writeFileSync(broken, '{}');
+  await scopedPages.codex.getByText('Codex 归档同步失败 1 项', {exact:true}).waitFor({timeout:15000});
+  fs.unlinkSync(broken);
+  await scopedPages.codex.getByText('Codex 归档同步失败 1 项', {exact:true}).waitFor({state:'detached',timeout:12000});
+  // A user explicitly confirms the selected session ended; stale state is
+  // rejected and neither unresolved task outcome nor acceptance is rewritten.
+  const cp = scopedPages.codex, ct = scopedTasks.codex;
+  await cp.setViewportSize({width:320,height:720});
+  assert(await cp.getByRole('button',{name:'确认会话已结束'}).isVisible());
+  await cp.getByRole('button',{name:'确认会话已结束'}).click();
+  await cp.locator('#session-end-dialog').getByRole('button',{name:'取消'}).click();
+  await cp.locator('#session-end-dialog').waitFor({state:'hidden'});
+  assert(!fs.existsSync(path.join(root,'sessions',`${ct.session_id}.${ct.task_instance_id}.user-session-end.json`)));
+  await cp.getByRole('button',{name:'确认会话已结束'}).click();
+  const changed = await post('/mcp',{jsonrpc:'2.0',id:++sequence,method:'tools/call',params:{name:'update_task',arguments:{
+    session_id:ct.session_id,task_instance_id:ct.task_instance_id,task_id:'manual-leaf-a',execution_status:'running',assignment:assignments}}},'codex');
+  assert(!changed.error && !changed.result?.isError,JSON.stringify(changed));
+  await cp.locator('#session-end-dialog').getByRole('button',{name:'确认会话结束'}).click();
+  await cp.getByText('任务状态已改变，请刷新并重新核对。',{exact:true}).waitFor();
+  await cp.waitForTimeout(3500);
+  const stateFile=path.join(root,'sessions',ct.session_id+'.json');
+  const stateBefore=fs.readFileSync(stateFile,'utf8');
+  await cp.getByRole('button',{name:'确认会话已结束'}).click();
+  await cp.locator('#session-end-dialog').getByRole('button',{name:'确认会话结束'}).click();
+  await cp.getByText('已记录会话结束，任务结果保持原样',{exact:true}).waitFor();
+  assert.equal(fs.readFileSync(stateFile,'utf8'),stateBefore);
+  const unchanged=JSON.parse(stateBefore);assert.equal(unchanged.nodes['manual-leaf-a'].execution_status,'running');
+  assert.notEqual(unchanged.nodes['manual-leaf-a'].outcome,'resolved');
+  assert.notEqual(unchanged.nodes['manual-leaf-b'].outcome,'resolved');
+  assert.notEqual(unchanged.nodes[ct.root_id].outcome,'resolved');
+  await cp.reload();await cp.getByText('用户已确认会话结束',{exact:false}).waitFor();
+  await cp.locator('[data-filter=unfinished]').click();
+  await cp.locator(`[data-row="${ct.session_id}"]`).waitFor();
+  await cp.getByText('并行任务未结束',{exact:false}).waitFor();
+  await cp.locator(`select[data-instance="${ct.session_id}"]`).selectOption(ct.peerId);
+  await cp.frameLocator(`[data-app-task="${ct.session_id}"]`).locator('#task-title').filter({hasText:'codex 并行任务'}).waitFor();
+  const dp = scopedPages.dsh, dt = scopedTasks.dsh;
+  const dshState = path.join(root,'sessions',dt.session_id+'.json');
+  const dshBefore = fs.readFileSync(dshState,'utf8');
+  await dp.getByRole('button',{name:'确认会话已结束'}).click();
+  await dp.locator('#session-end-dialog').getByRole('button',{name:'确认会话结束'}).click();
+  await dp.getByText('已记录会话结束，任务结果保持原样',{exact:true}).waitFor();
+  assert.equal(fs.readFileSync(dshState,'utf8'), dshBefore);
+  const peerChange = await post('/mcp',{jsonrpc:'2.0',id:++sequence,method:'tools/call',params:{name:'update_task_context',arguments:{
+    session_id:dt.session_id,task_instance_id:dt.peerId,goal:'Peer work',constraints:[],acceptance_criteria:['Evidence'],
+    resume_note:'Continue peer',reason:'Fixture'}}},'dsh');
+  assert(!peerChange.error && !peerChange.result?.isError,JSON.stringify(peerChange));
+  await dp.reload();await dp.locator('[data-filter=unfinished]').click();
+  await dp.getByText('用户已确认会话结束',{exact:false}).waitFor();
+  await dp.locator(`[data-row="${dt.session_id}"]`).waitFor();
+  await dp.getByText('并行任务未结束',{exact:false}).waitFor();
+  await dp.locator(`select[data-instance="${dt.session_id}"]`).selectOption(dt.peerId);
+  await dp.frameLocator(`[data-app-task="${dt.session_id}"]`).locator('#task-title').filter({hasText:'dsh 并行任务'}).waitFor();
+  await dp.getByRole('button',{name:'确认会话已结束'}).click();
+  await dp.locator('#session-end-dialog').getByRole('button',{name:'确认会话结束'}).click();
+  await dp.getByText('已记录会话结束，任务结果保持原样',{exact:true}).waitFor();
+  await dp.locator(`[data-row="${dt.session_id}"]`).waitFor({state:'detached'});
+  await dp.reload();await dp.locator('[data-action=history]').click();
+  await dp.locator(`[data-row="${dt.session_id}"]`).waitFor();
+  // A per-instance Codex archive, supplied as a host-marker fixture, must
+  // not hide the still-active parallel instance on the actual served page.
+  const hostWire = await post('/mcp',{jsonrpc:'2.0',id:++sequence,method:'tools/call',params:{name:'init_task_network',
+    arguments:{task_title:'Codex 归档与并行',atomic_reason:'Fixture'}}},'codex');
+  const hostTask = hostWire.result.structuredContent;
+  const hostPeer = await post('/mcp',{jsonrpc:'2.0',id:++sequence,method:'tools/call',params:{name:'route_request',arguments:{
+    session_id:hostTask.session_id,task_instance_id:hostTask.task_instance_id,request_id:'peer-host',request_text:'Parallel',
+    task_title:'Host parallel',mode:'parallel',reason:'Fixture',acceptance_criteria:['Evidence']}}},'codex');
+  assert(!hostPeer.error && !hostPeer.result?.isError,JSON.stringify(hostPeer));
+  fs.writeFileSync(path.join(root,'sessions',`${hostTask.session_id}.${hostTask.task_instance_id}.codex-archive.json`),
+    JSON.stringify({source:'codex',task_instance_id:hostTask.task_instance_id,host_session_id:'fixture'}));
+  await cp.reload();await cp.locator('[data-filter=unfinished]').click();
+  await cp.locator(`[data-row="${hostTask.session_id}"]`).waitFor();
+  await cp.locator(`[data-task="${hostTask.session_id}"]`).click();
+  const hostPeerId = JSON.parse(fs.readFileSync(path.join(root,'sessions',hostTask.session_id+'.json'))).session_work_state.requests.at(-1).task_instance_id;
+  const pickerHost = cp.locator(`select[data-instance="${hostTask.session_id}"]`);
+  await pickerHost.selectOption(hostPeerId);
+  assert.match(await pickerHost.locator(`option[value="${hostPeerId}"]`).innerText(), /^并行 · Host parallel$/);
+  fs.writeFileSync(path.join(root,'sessions',`${hostTask.session_id}.${hostPeerId}.codex-archive.json`),
+    JSON.stringify({source:'codex',task_instance_id:hostPeerId,host_session_id:'fixture-peer'}));
+  await cp.waitForFunction(({sid,iid}) => document.querySelector(`select[data-instance="${sid}"] option[value="${iid}"]`)?.textContent.includes('并行 · 已归档'),
+    {sid:hostTask.session_id,iid:hostPeerId},{timeout:15000});
+  assert.equal(await pickerHost.inputValue(),hostPeerId);
+  await cp.frameLocator(`[data-app-task="${hostTask.session_id}"]`).locator('#task-title').filter({hasText:'Host parallel'}).waitFor();
+  await cp.reload();await cp.locator('[data-action=history]').click();
+  await cp.locator(`[data-task="${hostTask.session_id}"]`).click();
+  assert.match(await cp.locator(`select[data-instance="${hostTask.session_id}"] option[value="${hostPeerId}"]`).innerText(), /并行 · 已归档/);
   assert.equal(await page.locator('#task-count').innerText(),'11','unclassified list excludes both classified hosts');
   for (const scoped of Object.values(scopedPages)) await scoped.close();
+  // Exercise the real served page: select two sessions, archive, and reload.
+  await page.locator('[data-action=archive-mode]').click();
+  await page.locator(`[data-archive-check="${key(rest[0])}"]`).click();
+  await page.locator(`[data-archive-check="${key(rest[1])}"]`).click();
+  // Change one fixture's source after selection: the real backend accepts the
+  // first archive and refuses the second as outside this token's source.
+  const sourceMarker=path.join(root,'sessions',key(rest[1])+'.source.json');
+  fs.writeFileSync(sourceMarker,JSON.stringify({version:1,source:'codex'}));
+  await page.locator('[data-action=archive-submit]').click();
+  await page.getByText('1 项归档失败', {exact:true}).waitFor();
+  assert(fs.existsSync(path.join(root,'sessions',key(rest[0])+'.widget-archive.json')));
+  assert(!fs.existsSync(path.join(root,'sessions',key(rest[1])+'.widget-archive.json')));
+  assert.match(await page.locator('#sidebar-bottom').innerText(),/已选 1 项/);
+  fs.unlinkSync(sourceMarker);
+  await page.locator('[data-action=archive-submit]').click();
+  await page.getByText('已归档所选任务', {exact:true}).waitFor();
+  await page.reload();
+  await page.locator('.history-toggle').waitFor();
+  await page.locator('.history-toggle').click();
+  await page.locator(`[data-row="${key(rest[0])}"]`).waitFor();
+  await page.locator(`[data-row="${key(rest[1])}"]`).waitFor();
+  assert.equal((await rpc('get_progress', {session_id:rest[0].session_id})).progress.status, 'in_progress');
   await page.close();
   assert.equal((await rpc('get_progress', {session_id:a.session_id})).progress.status, 'in_progress');
   assert(!fs.existsSync(path.join(root, 'sessions', a.session_id + '.view.json')));
@@ -247,9 +339,8 @@ async function main() {
     'unchanged app.html', 'native default dark shell', 'HTML/XLSX export', '8 task limit', 'selected scroll gating',
     'single/maximize switching', 'live new tasks', '320px layout', 'closing preserves execution',
     'one row and count per session', 'nested current/parallel/history selection', 'historical deep link',
-    'hidden foreground refresh', 'history title search', 'host archive moves entire session into history',
-    'archive does not modify results', 'widget cannot write archive',
-    'Codex/Cindy/unknown lists and counts isolated', 'archive does not cross source lists']}));
+    'hidden foreground refresh', 'history title search', 'partial batch failure preserves failed selection, retry and reload without changing task status',
+    'Codex/DeepSeek/unknown lists and counts isolated', 'both sources explicit session-end confirmation preserves task state and rejects stale snapshots']}));
 }
 main().catch(error => {console.error(error); process.exitCode = 1;}).finally(async () => {
   if (browser) await browser.close();

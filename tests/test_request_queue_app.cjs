@@ -23,8 +23,7 @@ async function main(){
  const serialRow=serialFrame.locator('#step-list [data-step-id="waiting"]');
  const waiting=serialFrame.locator('#steps .children > .step > details').nth(1);
  assert.match(await serialRow.innerText(),/等待执行/);
- await serialRow.locator('.plan-title').click();
- assert.match(await serialRow.innerText(),/正在执行/);
+ assert.match(await serialRow.locator('.dependency-link').getAttribute('aria-label'),/正在执行/);
  await serialPage.close();
  let base=await host.rpc('init_task_network',{task_title:'验收进度示例',tasks:[
    {id:'one',title:'计划任务 one',assignment:subAssignment},

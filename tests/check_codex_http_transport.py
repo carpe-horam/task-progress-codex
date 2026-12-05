@@ -99,7 +99,7 @@ def client(executable, server_name, overrides, index):
         query = specs["get_progress"]
         properties = query.get("inputSchema", query.get("input_schema", {}))["properties"]
         assert properties["view"]["default"] == "overview"
-        assert set(properties["view"]["enum"]) == {"overview", "tree", "tasks", "records", "context", "history", "full"}
+        assert set(properties["view"]["enum"]) == {"overview", "tree", "tasks", "records", "context", "history", "review_queue", "full"}
         assert "expected_state_revision" in properties
         app_reader = specs["get_progress_view"]
         metadata = app_reader.get("_meta", app_reader.get("meta", {}))

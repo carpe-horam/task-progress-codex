@@ -91,6 +91,7 @@ html[data-runtime=true] .shell.sidebar-collapsed .mode-tiles{padding-top:49px}
 @media(max-width:700px){html .shell .workspace>.sidebar{width:220px;flex-basis:220px}}
 @media(max-width:420px){html .shell .workspace>.sidebar{width:190px;flex-basis:190px}.sidebar .toolbar{padding:12px 8px}.sidebar .brand h1{font-size:12px}.sidebar .toolbar-tools .icon-button{width:26px}.sidebar .sidebar-heading{padding:0 12px}.sidebar .app-footer{padding:10px}.sidebar .task-list{padding:8px 5px}.sidebar .task-select{padding-left:8px}.sidebar .task-source{font-size:9px}.sidebar .task-title{font-size:11px}}
 .instance-picker{display:flex;align-items:center;gap:8px;padding:6px 12px;font-size:11px;flex-shrink:0;border-bottom:1px solid var(--line);min-width:0}.instance-picker select{min-width:0;flex:1;max-width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:4px;padding:4px}.frame-page:not(.focused) .instance-picker{pointer-events:none}
+button[data-action=confirm-session-end]{color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:3px 6px}dialog{max-width:min(480px,90vw);padding:24px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}dialog::backdrop{background:#0009}dialog h2{font-size:17px;margin-bottom:12px}dialog p{margin:10px 0;line-height:1.7}dialog form{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}dialog form button{padding:7px 13px;border:1px solid var(--line);border-radius:6px}dialog form button[value=confirm]{background:var(--accent);color:white}
 </style>
 </head>
 <body>
@@ -107,6 +108,7 @@ html[data-runtime=true] .shell.sidebar-collapsed .mode-tiles{padding-top:49px}
     <div class="toolbar-tools"><button class="icon-button compact-toggle" data-action="compact" title="切换紧凑浮窗" aria-label="切换紧凑浮窗"></button><button class="icon-button pin-button" data-action="pin" aria-pressed="true" title="置顶" aria-label="置顶"></button><button class="icon-button" data-action="theme" title="切换明暗主题" aria-label="切换明暗主题"></button></div>
   </header><div class="main-heading" id="main-heading"></div><div class="sidebar-heading"><h2 id="catalogue-title">全部任务</h2><span class="counter" id="task-count">0</span><button class="icon-button" data-action="sidebar-collapse" title="收起任务列表" aria-label="收起任务列表"></button></div><label class="search"><span id="search-icon"></span><input id="search" placeholder="搜索任务或执行工具" aria-label="搜索任务或执行工具"><kbd>/</kbd></label><div class="filter-tabs" aria-label="任务筛选"><button class="active" data-filter="all" aria-pressed="true">全部</button><button data-filter="unfinished" aria-pressed="false">未完成</button></div><nav class="task-list" id="task-list" aria-label="选择任务"></nav><div class="sidebar-bottom" id="sidebar-bottom"></div>  <footer class="app-footer"><span class="live-dot"></span><span id="service-status">正在连接本机任务…</span><div class="last"><span>关闭浮窗不影响任务执行</span><button data-action="help">使用说明</button></div></footer></aside><button class="drawer-shade" data-action="drawer-close" aria-label="关闭任务列表"></button><section class="main" aria-label="任务进度查看区"><div class="main-body" id="main-body"></div></section></div>
 
+  <dialog id="session-end-dialog" aria-labelledby="session-end-title"><h2 id="session-end-title">确认会话已结束</h2><p id="session-end-name"></p><p>这只记录你的确认并将此记录移至历史；未解决或执行中的任务及验收结果保持原样，不会标记为成功。任务状态改变后需要重新确认。</p><form method="dialog"><button value="cancel">取消</button><button value="confirm">确认会话结束</button></form></dialog>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="prototype-help" id="help" hidden><div class="help-card" role="dialog" aria-modal="true" aria-labelledby="help-title"><h2 id="help-title">一个浮窗，查看所有任务。</h2><p>任务来自本机 Task Progress 服务。查看和切换任务不会改变执行中的任务，关闭控件也不会停止执行。</p><ul><li>单任务：点击左侧任务，查看完整任务树和详情。</li><li>平铺：一键选入最多 8 个未完成任务，在左侧勾选调整。</li><li>平铺时先点击选中卡片，再滚动内部内容；未选中卡片上的滚轮用于浏览整个平铺区。右上角可放大或移出。</li><li>搜索、筛选与明暗主题均可操作；右侧直接复用现有 app.html 的任务树、详情、历史和导出。</li><li>侧栏只由用户手动收起或展开，缩小窗口不会自动折叠。</li><li>置顶和窗口大小由原生控件管理。</li></ul><button class="solid-button" data-action="help-close">开始查看</button></div></div>
 </main>
@@ -135,8 +137,8 @@ const shell = $('shell'), pool = new Map();
 let stored = {};
 try { stored = JSON.parse(localStorage.getItem('task-progress-widget-v1') || '{}'); } catch (_) {}
 const state = {mode:'single', active:isPreview ? 'widget' : null, selected:[], initialized:false,
-  search:'', filter:'all', history:false, fromTile:false, instanceSelections:{}, theme:stored.theme === 'light' ? 'light' : 'dark',
-  pinned:true, compact:false, sidebarCollapsed:stored.sidebarCollapsed === true, busy:false, ready:isPreview, error:'', total:tasks.length, unreadable:0};
+  search:'', filter:'all', history:false, archiveMode:false, archiveSelected:[], fromTile:false, instanceSelections:{}, theme:stored.theme === 'light' ? 'light' : 'dark',
+  pinned:true, compact:false, sidebarCollapsed:stored.sidebarCollapsed === true, busy:false, ready:isPreview, error:'', total:tasks.length, unreadable:0, syncErrors:[], syncErrorCount:0};
 const hasNative = () => !!window.webkit?.messageHandlers?.widgetControl;
 let token = location.hash.slice(1), sequence = 0, timer, toastTimer, access, fatal = false;
 const nativeRequests = new Map();
@@ -167,15 +169,16 @@ function dotStatus(task) {
 }
 function isHistory(task) { return task.archived || task.closed; }
 function viewTask(task) {
-  const instance = task.instances?.find(item => item.task_instance_id === state.instanceSelections[task.id]);
+  const selected = state.instanceSelections[task.id] || task.task_instance_id;
+  const instance = task.instances?.find(item => item.task_instance_id === selected);
   return instance ? {...instance, id:task.id, instances:task.instances} : task;
 }
 function taskRows(list) {
   return list.map(task => `<div class="task-row ${state.active === task.id ? 'active' : ''}" data-row="${esc(task.id)}">
     <button class="task-select" data-task="${esc(task.id)}" aria-current="${state.active === task.id ? 'page' : 'false'}" title="${esc(task.title)}">
       <span class="dot ${dotStatus(task)}"></span><span class="task-copy"><span class="task-title" style="display:block">${esc(task.title)}</span>
-      <span class="task-source"><span>${esc(task.source || '本机任务')} · ${esc(labels[task.status] || task.status)}</span><span>${task.percent ?? 0}%</span></span></span>
-    </button><button class="tile-check" role="checkbox" aria-label="平铺选择：${esc(task.title)}" aria-checked="${state.selected.includes(task.id)}"
+      <span class="task-source"><span>${esc(task.source || '本机任务')} · ${esc(labels[task.status] || task.status)}${task.other_active_instances ? ' · 并行任务未结束' : ''}</span><span>${task.percent ?? 0}%</span></span></span>
+    </button>${state.archiveMode && !task.archived ? `<button class="archive-check" role="checkbox" aria-label="归档选择：${esc(task.title)}" aria-checked="${state.archiveSelected.includes(task.id)}" data-archive-check="${esc(task.id)}">${state.archiveSelected.includes(task.id) ? '☑' : '☐'}</button>` : ''}<button class="tile-check" role="checkbox" aria-label="平铺选择：${esc(task.title)}" aria-checked="${state.selected.includes(task.id)}"
       aria-disabled="${!state.selected.includes(task.id) && state.selected.length === 8}" data-check="${esc(task.id)}"><span class="check-box">${state.selected.includes(task.id) ? icon('check') : ''}</span></button></div>`).join('');
 }
 function renderSidebar() {
@@ -189,10 +192,14 @@ function renderSidebar() {
   $('task-list').innerHTML = content || `<div class="empty-search">${state.ready ? '没有匹配的任务' : '正在读取任务…'}</div>`;
   $('task-list').scrollTop = scroll;
   $('task-count').textContent = state.total;
-  $('sidebar-bottom').innerHTML = state.mode === 'tile'
+  $('sidebar-bottom').innerHTML = state.archiveMode
+    ? `<div class="selection-summary"><span>已选 ${state.archiveSelected.length} 项</span><button data-action="archive-submit" ${state.archiveSelected.length ? '' : 'disabled'}>归档所选</button><button data-action="archive-cancel">取消</button></div><p class="sidebar-footnote">仅归档列表记录，不改变任务状态</p>`
+    : state.mode === 'tile'
     ? `<div class="selection-summary"><span>已选 <strong class="mono">${state.selected.length} / 8</strong></span><button data-action="reset-selection">恢复默认</button></div><p class="sidebar-footnote">勾选任务调整平铺；点击卡片后可滚动内部内容</p>`
     : '<div class="selection-summary"><span>本机任务账本</span><span class="live-dot"></span></div><p class="sidebar-footnote">切换查看不会切换执行中的任务</p>';
+  if (!state.archiveMode && !isPreview) $('sidebar-bottom').insertAdjacentHTML('beforeend', '<button data-action="archive-mode">批量归档</button>');
   if (state.unreadable) $('sidebar-bottom').insertAdjacentHTML('beforeend', `<p class="sidebar-footnote">${state.unreadable} 个会话暂不可读取</p>`);
+  if (state.syncErrorCount) $('sidebar-bottom').insertAdjacentHTML('beforeend', `<details class="sidebar-footnote"><summary>Codex 归档同步失败 ${state.syncErrorCount} 项</summary><p>将在后续刷新重试；使用 sync 命令查看原因。</p>${state.syncErrors.map(item => `<p>${esc(item.binding)}：${esc(item.error_type)}</p>`).join('')}</details>`);
   document.querySelectorAll('[data-filter]').forEach(button => {
     button.classList.toggle('active', state.filter === button.dataset.filter);
     button.setAttribute('aria-pressed', state.filter === button.dataset.filter);
@@ -224,7 +231,7 @@ async function snapshot(task, args = {}) {
     task_instance_id:task.task_instance_id, include_history:args.include_history === true}});
 }
 function getPage(task) {
-  const recordSignature = JSON.stringify(task.instances?.map(item => [item.task_instance_id, item.title, item.historical]));
+  const recordSignature = JSON.stringify(task.instances?.map(item => [item.task_instance_id, item.title, item.historical, item.archived]));
   const previous = pool.get(task.id);
   if (previous?.task.task_instance_id === task.task_instance_id && previous.recordSignature === recordSignature) return previous;
   if (previous) { previous.page.remove(); pool.delete(task.id); }
@@ -234,7 +241,7 @@ function getPage(task) {
   page.innerHTML = `<header class="tile-header"><button data-focus="${esc(task.id)}" aria-label="选中${esc(task.title)}" title="选中该任务"></button>
     <button class="icon-button" data-maximize="${esc(task.id)}" aria-label="放大：${esc(task.title)}" title="放大查看">${icon('expand')}</button>
     <button class="icon-button" data-remove="${esc(task.id)}" aria-label="移出平铺：${esc(task.title)}" title="移出平铺">${icon('close')}</button></header>
-    ${(task.instances?.length || 0) > 1 ? `<label class="instance-picker">任务记录<select data-instance="${esc(task.id)}" aria-label="查看此会话的任务记录">${task.instances.map((item,index) => `<option value="${esc(item.task_instance_id)}" ${item.task_instance_id === task.task_instance_id ? 'selected' : ''}>${index === 0 ? '当前' : item.historical ? '历史' : '并行'} · ${esc(item.title)}</option>`).join('')}</select></label>` : ''}
+    ${(task.instances?.length || 0) > 1 ? `<label class="instance-picker">任务记录<select data-instance="${esc(task.id)}" aria-label="查看此会话的任务记录">${task.instances.map((item,index) => `<option value="${esc(item.task_instance_id)}" ${item.task_instance_id === task.task_instance_id ? 'selected' : ''}>${index === 0 ? '当前' : item.historical ? '历史' : '并行'}${item.archived ? ' · 已归档' : ''} · ${esc(item.title)}</option>`).join('')}</select></label>` : ''}
     <div class="frame-loading">正在加载进度页面…</div>`;
   const frame = document.createElement('iframe');
   frame.dataset.appTask = task.id; frame.title = task.title + ' · 任务进度';
@@ -251,12 +258,13 @@ function getPage(task) {
 }
 function renderMain() {
   const main = $('main-body');
+  const active = byId(state.active) ? viewTask(byId(state.active)) : null;
   main.classList.toggle('mode-single', state.mode === 'single');
   main.classList.toggle('mode-tiles', state.mode === 'tile');
   $('main-heading').innerHTML = `${state.fromTile && state.mode === 'single'
     ? `<button class="back-grid" data-action="back-tiles">${icon('arrow')}返回平铺</button>`
     : `<span class="grid-heading-note">${state.mode === 'tile' ? '多任务平铺' : '单任务查看'}</span>`}
-    <div class="view-note"><span class="live-dot"></span>${isPreview ? '原版面板' : '自动更新'}</div>`;
+    <div class="view-note"><span class="live-dot"></span>${isPreview ? '原版面板' : '自动更新'}${!isPreview && state.mode === 'single' && active ? (active.user_confirmed_session_end ? ' · 用户已确认会话结束' : ' · <button data-action="confirm-session-end">确认会话已结束</button>') : ''}</div>`;
   const visible = state.mode === 'single' ? (byId(state.active) ? [state.active] : []) : state.selected;
   visible.forEach(id => { if (byId(id)) getPage(viewTask(byId(id))); });
   for (const [id,item] of pool) {
@@ -391,16 +399,16 @@ async function refreshCatalogue(initial = false) {
   if (isPreview || state.busy || fatal) return;
   state.busy = true;
   try {
-    let offset = 0, next = true, rows = [], unreadable = 0;
+    let offset = 0, next = true, rows = [], unreadable = 0, syncErrors = [], syncErrorCount = 0;
     while (next) {
       const page = await request('/widget/catalogue?limit=100&offset=' + offset);
-      rows.push(...page.tasks); unreadable = page.unreadable_sessions;
+      rows.push(...page.tasks); unreadable = page.unreadable_sessions; syncErrors = page.codex_sync_errors || []; syncErrorCount = page.codex_sync_error_count || 0;
       next = page.has_more; offset = page.next_offset;
     }
     const unique = new Map(rows.map(task => [task.id, task]));
     const oldOrder = tasks.map(task => task.id), fresh = [...unique.values()].filter(task => !oldOrder.includes(task.id));
     tasks = [...fresh, ...oldOrder.filter(id => unique.has(id)).map(id => unique.get(id))];
-    state.total = tasks.length; state.unreadable = unreadable; state.error = ''; state.ready = true;
+    state.total = tasks.length; state.unreadable = unreadable; state.syncErrors = syncErrors; state.syncErrorCount = syncErrorCount; state.error = ''; state.ready = true;
     const selection = access?.selection;
     const requested = selection && tasks.find(task => task.session_id === selection.session_id);
     if (initial && requested && selection.task_instance_id) {
@@ -425,7 +433,7 @@ async function start() {
   try {
     if (!token) throw new Error('请通过 open-progress-widget Skill 或打开命令启动控件。');
     access = await request('/widget/session');
-    $('catalogue-title').textContent = ({cindy:'Cindy 任务', codex:'Codex 任务', dsh:'DeepSeekRuntime 任务', unknown:'来源待确认'})[access.source] || '任务';
+    $('catalogue-title').textContent = ({codex:'Codex 任务', dsh:'DeepSeekRuntime 任务', unknown:'来源待确认'})[access.source] || '任务';
     const resource = await rpc('resources/read', {uri:access.resource_uri});
     appHtml = resource.contents[0].text;
     await refreshCatalogue(true);
@@ -445,6 +453,7 @@ document.addEventListener('change', event => {
 });
 document.addEventListener('click', async event => {
   const button = event.target.closest('button'); if (!button) return;
+  if (button.dataset.archiveCheck) { const id=button.dataset.archiveCheck; state.archiveSelected = state.archiveSelected.includes(id) ? state.archiveSelected.filter(x=>x!==id) : [...state.archiveSelected, id]; renderSidebar(); return; }
   if (button.dataset.task) { setActive(button.dataset.task); return; }
   if (button.dataset.check) { toggleSelection(button.dataset.check); return; }
   if (button.dataset.filter) { state.filter = button.dataset.filter; renderSidebar(); return; }
@@ -452,6 +461,34 @@ document.addEventListener('click', async event => {
   if (button.dataset.remove) { state.selected = state.selected.filter(id => id !== button.dataset.remove); render(); return; }
   if (button.dataset.focus) { state.active = button.dataset.focus; render(); pool.get(state.active)?.frame.focus({preventScroll:true}); return; }
   switch (button.dataset.action) {
+    case 'confirm-session-end': {
+      const task = byId(state.active) && viewTask(byId(state.active));
+      if (!task || !task.confirmation_fingerprint) break;
+      const dialog = $('session-end-dialog');
+      $('session-end-name').textContent = '任务：' + task.title;
+      dialog.returnValue = '';
+      dialog.addEventListener('close', async () => {
+        if (dialog.returnValue !== 'confirm') return;
+        try {
+          await request('/widget/confirm-session-end', {session_id:task.session_id,
+            task_instance_id:task.task_instance_id, fingerprint:task.confirmation_fingerprint});
+          await refreshCatalogue(); notify('已记录会话结束，任务结果保持原样');
+        } catch (error) { notify(error.message); }
+      }, {once:true});
+      dialog.showModal();
+      break;
+    }
+    case 'archive-mode': state.archiveMode = true; state.archiveSelected = []; renderSidebar(); break;
+    case 'archive-cancel': state.archiveMode = false; state.archiveSelected = []; renderSidebar(); break;
+    case 'archive-submit': {
+      if (!state.archiveSelected.length) break;
+      try { const result = await request('/widget/archive', {session_ids:state.archiveSelected});
+        const failures = result.sessions.filter(item => !item.archived);
+        state.archiveSelected = failures.map(item => item.session_id); state.archiveMode = failures.length > 0;
+        await refreshCatalogue(); notify(failures.length ? `${failures.length} 项归档失败` : '已归档所选任务');
+      } catch (error) { notify(error.message); }
+      break;
+    }
     case 'single': await setMode('single'); break;
     case 'tile': await setMode('tile'); break;
     case 'back-tiles': state.mode = 'tile'; state.fromTile = false; render(); break;

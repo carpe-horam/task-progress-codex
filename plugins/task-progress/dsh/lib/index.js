@@ -13,7 +13,8 @@
  * All three share one stdio bridge to `mcp_bridge.py`, so the panel and the tools
  * observe the same background service the Codex plugin uses.
  */
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -21,6 +22,8 @@ import { StdioMcpBridge } from './mcp-stdio.js'
 import { PLUGIN_VERSION, appHtmlPath, launcherCommand, mcpBridgeScript, pluginDir } from './paths.js'
 import { registerSkills } from './skills.js'
 import { registerTools } from './tools.js'
+import { startArchiveSync } from './archive-sync.js'
+import { applyBindingOperations } from './binding-store.js'
 
 export const name = 'dsh-task-progress-plugin'
 
@@ -38,43 +41,12 @@ export function bindingFilePath() {
 
 const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** Read the stored bindings; a missing or malformed file is simply empty state. */
+/** Read the transactional store, importing a valid legacy snapshot once. */
 export async function loadBindings(file = bindingFilePath()) {
-  const state = { bindings: new Map(), last: null }
-  let raw
-  try {
-    raw = JSON.parse(await readFile(file, 'utf8'))
-  } catch {
-    return state
-  }
-  const saved = raw?.bindings
-  if (saved && typeof saved === 'object') {
-    for (const [hostSession, taskSession] of Object.entries(saved)) {
-      if (typeof hostSession !== 'string' || !hostSession) continue
-      if (typeof taskSession !== 'string' || !UUID_LIKE.test(taskSession)) continue
-      state.bindings.set(hostSession, taskSession)
-    }
-  }
-  if (typeof raw?.last === 'string' && UUID_LIKE.test(raw.last)) state.last = raw.last
-  return state
-}
-
-/** Write the bindings atomically so a crash cannot leave a half-written file. */
-export async function saveBindings(state, file = bindingFilePath()) {
-  const payload = {
-    version: 1,
-    bindings: Object.fromEntries(state.bindings ?? []),
-    last: state.last ?? null,
-  }
-  const temporary = `${file}.tmp`
-  await mkdir(dirname(file), { recursive: true })
-  await writeFile(temporary, `${JSON.stringify(payload, null, 2)}\n`, 'utf8')
-  try {
-    await rename(temporary, file)
-  } catch (error) {
-    try { await unlink(temporary) } catch {}
-    throw error
-  }
+  const raw = await applyBindingOperations(file)
+  return {bindings:new Map(Object.entries(raw.bindings)),
+    verified:new Map(Object.entries(raw.verified).map(([host, tasks]) => [host, new Set(tasks)])),
+    last:raw.last}
 }
 
 /** No hard service dependency: each concern degrades on its own. */
@@ -214,7 +186,7 @@ export async function createPanelRoute(
       // so the host answers from the calls it actually executed. `dsh` scopes the
       // answer to one conversation.
       const hostSession = url.searchParams.get('dsh')
-      const bound = panelSession(hostSession)
+      const bound = await panelSession(hostSession)
       if (bound) {
         return json(res, 200, {
           session: bound,
@@ -222,15 +194,16 @@ export async function createPanelRoute(
           revision: sessionRevision(bound),
         })
       }
-      return json(res, 200, { session: bound ?? null, bound: false, revision: 0 })
+      return json(res, 200, { session: bound ?? null, bound: false, revision: 0,
+        binding_error: status.bindingPersistence?.error || null })
     }
 
     if (url.pathname === `${PANEL_PATH}/bind`) {
       if (req.method !== 'POST') return json(res, 405, { error: 'POST required' })
       try {
         const payload = JSON.parse(await readBody(req))
-        if (!bindSession(payload?.dsh, payload?.session)) {
-          return json(res, 400, { error: 'dsh and session are required' })
+        if (!await bindSession(payload?.dsh, payload?.session)) {
+          return json(res, 400, { error: 'Invalid binding or persistence unavailable; retry.' })
         }
       } catch {
         return json(res, 400, { error: 'Invalid JSON body' })
@@ -280,20 +253,6 @@ export async function createPanelRoute(
       }
     } catch {}
 
-    // The panel's own tool calls carry the session too, so the host can re-bind
-    // after a restart even before the agent has called anything.
-    try {
-      if (message.method === 'tools/call') {
-        const name = message.params?.name
-        const session = message.params?.arguments?.session_id
-        if (name === 'clear_progress') {
-          clearSession(session)
-        } else if (typeof session === 'string' && session) {
-          recordSession(session, !READ_TOOLS.has(name))
-        }
-      }
-    } catch {}
-
     if (!Object.prototype.hasOwnProperty.call(message, 'id')) {
       try {
         bridge.raw.notifyRaw(message)
@@ -305,7 +264,14 @@ export async function createPanelRoute(
     }
 
     try {
-      return json(res, 200, await bridge.raw.request(message))
+      const response = await bridge.raw.request(message)
+      if (!response?.error && !response?.result?.isError && message.method === 'tools/call') {
+        const name = message.params?.name
+        const session = message.params?.arguments?.session_id
+        if (name === 'clear_progress') await clearSession(session)
+        else if (typeof session === 'string' && session) await recordSession(session, !READ_TOOLS.has(name))
+      }
+      return json(res, 200, response)
     } catch (error) {
       return json(res, 502, {
         jsonrpc: '2.0',
@@ -329,28 +295,80 @@ export async function apply(ctx) {
    * SessionId and the panel asks for its own.
    */
   const bindings = new Map()
+  const verifiedSessionBindings = new Map()
   /** Bumped on every progress tool call so a view can tell stale from fresh. */
   const revisions = new Map()
   let lastPanelSession = null
-  let saveTimer = null
-
-  const persistSoon = () => {
-    if (saveTimer !== null) return
-    saveTimer = setTimeout(() => {
-      saveTimer = null
-      void saveBindings({ bindings, last: lastPanelSession }).catch((error) => {
-        ctx.logger?.debug?.(`dsh-task-progress: could not store bindings: ${String(error)}`)
-      })
-    }, 250)
-    saveTimer.unref?.()
+  let retryTimer = null, flushing = null, retryDelay = 1000, disposed = false
+  const pending = []
+  let bindingError = null, archiveSync = null
+  const scheduleRetry = () => {
+    if (retryTimer || disposed) return
+    retryTimer = setTimeout(() => { retryTimer = null; void flush() }, retryDelay)
+    retryTimer.unref?.()
+    retryDelay = Math.min(30000, retryDelay * 2)
   }
+  const flush = async () => {
+    if (flushing) return flushing
+    if (!pending.length) return true
+    flushing = (async () => {
+      try {
+        let snapshot
+        while (pending.length) {
+          const batch = pending.slice()
+          snapshot = await applyBindingOperations(bindingFilePath(), batch)
+          pending.splice(0, batch.length)
+        }
+        if (snapshot) {
+          bindings.clear(); for (const [host, task] of Object.entries(snapshot.bindings)) bindings.set(host, task)
+          verifiedSessionBindings.clear()
+          for (const [host, tasks] of Object.entries(snapshot.verified)) verifiedSessionBindings.set(host, new Set(tasks))
+          lastPanelSession = snapshot.last
+        }
+        bindingError = null; retryDelay = 1000
+        if (snapshot && archiveSync) queueMicrotask(() => archiveSync.reconcile())
+        return true
+      } catch (error) {
+        bindingError = String(error)
+        ctx.logger?.warn?.(`dsh-task-progress: binding persistence pending: ${bindingError}`)
+        scheduleRetry()
+        return false
+      }
+    })()
+    try { return await flushing } finally { flushing = null }
+  }
+  const enqueue = async op => {
+    const entry = {id:randomUUID(), ...op}
+    pending.push(entry)
+    while (pending.includes(entry)) {
+      if (!await flush()) return false
+    }
+    return true
+  }
+  ctx.effect(() => async () => {
+    disposed = true
+    if (retryTimer) clearTimeout(retryTimer)
+    if (pending.length) await flush()
+  })
+  Object.defineProperty(status, 'bindingPersistence', {enumerable:true, get:() => ({
+    pending:pending.length, error:bindingError,
+  })})
 
-  const remember = (hostSession, taskSession, bump = true) => {
-    if (typeof taskSession !== 'string' || !taskSession) return
+  const remember = (hostSession, taskSession, bump = true, verified = false) => {
+    if (typeof taskSession !== 'string' || !UUID_LIKE.test(taskSession)) return Promise.resolve(false)
+    taskSession = taskSession.toLowerCase()
+    const host = typeof hostSession === 'string' && hostSession ? hostSession : null
+    if (host && host.length > 256) return Promise.resolve(false)
+    const known = host ? verifiedSessionBindings.get(host) : null
+    const changed = lastPanelSession !== taskSession || (host && bindings.get(host) !== taskSession) ||
+      (verified && host && !known?.has(taskSession))
     lastPanelSession = taskSession
-    if (typeof hostSession === 'string' && hostSession) bindings.set(hostSession, taskSession)
+    if (host) bindings.set(host, taskSession)
+    if (verified && host) {
+      const tasks = known ?? new Set(); tasks.add(taskSession); verifiedSessionBindings.set(host, tasks)
+    }
     if (bump) revisions.set(taskSession, (revisions.get(taskSession) ?? 0) + 1)
-    persistSoon()
+    return changed ? enqueue({kind:'remember', host, task:taskSession, verified}) : flush()
   }
 
   // Restore what the previous process knew: the task data outlives us, and a tab
@@ -358,12 +376,33 @@ export async function apply(ctx) {
   try {
     const stored = await loadBindings()
     for (const [hostSession, taskSession] of stored.bindings) bindings.set(hostSession, taskSession)
+    for (const [hostSession, taskSession] of stored.verified) verifiedSessionBindings.set(hostSession, taskSession)
     if (stored.last) lastPanelSession = stored.last
   } catch (error) {
-    ctx.logger?.debug?.(`dsh-task-progress: could not restore bindings: ${String(error)}`)
+    bindingError = String(error)
+    ctx.logger?.warn?.(`dsh-task-progress: could not restore bindings: ${bindingError}`)
   }
 
-  const panelSession = (hostSession) => {
+  const panelSession = async (hostSession) => {
+    // Other runtimes can change or clear a binding while this process stays up.
+    // Never replace pending local changes with an older persisted snapshot.
+    try {
+      if (!await flush()) return null
+      {
+        const stored = await loadBindings()
+        if (!pending.length && !flushing) {
+          bindingError = null
+          bindings.clear(); for (const [host, task] of stored.bindings) bindings.set(host, task)
+          verifiedSessionBindings.clear()
+          for (const [host, tasks] of stored.verified) verifiedSessionBindings.set(host, tasks)
+          lastPanelSession = stored.last
+        }
+      }
+    } catch (error) {
+      bindingError = String(error)
+      ctx.logger?.warn?.(`dsh-task-progress: binding refresh unavailable: ${bindingError}`)
+      return null
+    }
     if (typeof hostSession === 'string' && hostSession && bindings.has(hostSession)) {
       return bindings.get(hostSession)
     }
@@ -372,12 +411,12 @@ export async function apply(ctx) {
     return lastPanelSession
   }
 
-  const onCall = (toolName, args, result, exec) => {
+  const onCall = async (toolName, args, result, exec) => {
     // `clear_progress` is the archive path: once a session's progress is gone,
     // every conversation bound to it must fall back to the empty state instead of
     // pointing at data that no longer exists.
     if (toolName === 'clear_progress') {
-      forget(args?.session_id ?? result?.structuredContent?.session_id)
+      await forget(args?.session_id ?? result?.structuredContent?.session_id)
       return
     }
     // Any progress tool that names a session binds it; only mutating calls bump
@@ -385,8 +424,24 @@ export async function apply(ctx) {
     const session = args?.session_id
       ?? result?.structuredContent?.session_id
       ?? result?.structuredContent?.progress?.session_id
-    remember(exec?.agent?.id, session, !READ_TOOLS.has(toolName))
+    // Only a freshly allocated session gives reliable host ownership.
+    const verified = ['init_progress', 'init_task_network'].includes(toolName) && !args?.session_id &&
+      !args?.request_id && typeof exec?.agent?.session?.id === 'string' && exec.agent.session.id === exec.agent.id
+    await remember(exec?.agent?.id, session, !READ_TOOLS.has(toolName), verified)
+
   }
+
+  archiveSync = startArchiveSync(ctx, bridge, verifiedSessionBindings, async () => {
+    if (!await flush()) throw new Error('Binding writes are pending')
+    try {
+      const stored = await loadBindings()
+      bindingError = null
+      return stored.verified
+    } catch (error) {
+      bindingError = String(error)
+      throw error
+    }
+  })
 
   status.skills = await registerSkills(ctx, ctx.logger)
 
@@ -413,8 +468,9 @@ export async function apply(ctx) {
   ])
 
   /** Drop every binding that points at a session which no longer has progress. */
-  const forget = (taskSession) => {
-    if (typeof taskSession !== 'string' || !taskSession) return
+  const forget = async (taskSession) => {
+    if (typeof taskSession !== 'string' || !UUID_LIKE.test(taskSession)) return
+    taskSession = taskSession.toLowerCase()
     let changed = false
     for (const [hostSession, bound] of bindings) {
       if (bound !== taskSession) continue
@@ -422,18 +478,23 @@ export async function apply(ctx) {
       changed = true
     }
     if (lastPanelSession === taskSession) lastPanelSession = null
+    for (const [hostSession, bound] of verifiedSessionBindings) {
+      if (bound.delete(taskSession)) {
+        if (!bound.size) verifiedSessionBindings.delete(hostSession)
+        changed = true
+      }
+    }
     revisions.delete(taskSession)
-    if (changed || lastPanelSession === null) persistSoon()
+    await enqueue({kind:'forget', task:taskSession})
   }
 
-  const recordSession = (session, bump = true) => { remember(undefined, session, bump) }
-  const bindSession = (hostSession, taskSession) => {
+  const recordSession = (session, bump = true) => remember(undefined, session, bump)
+  const bindSession = async (hostSession, taskSession) => {
     if (typeof hostSession !== 'string' || !hostSession) return false
-    if (typeof taskSession !== 'string' || !taskSession) return false
+    if (typeof taskSession !== 'string' || !UUID_LIKE.test(taskSession)) return false
     // Re-declaring a binding is not progress: bumping here would let a card that
     // re-posts its binding (or a tab that re-reads) drive the refresh loop.
-    remember(hostSession, taskSession, false)
-    return true
+    return await remember(hostSession, taskSession, false)
   }
   // Status reads these projections; the map itself stays inside apply().
   Object.defineProperty(panelSession, 'bindings', { get: () => bindings.size })
