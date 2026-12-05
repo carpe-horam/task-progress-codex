@@ -117,62 +117,14 @@ async function interact(host,session,foreign){
     facts.push('The entire 23-step package on one page, package filter, search text, source number 1-15, scroll and trigger focus are preserved on button, Escape and backdrop close. Search and detail trap forward and backward Tab. Live title refresh, older revision and foreign session tested while detail stayed open.');
   } finally {await page.close();}
 }
-async function rebind(host,stage,a,b){
-  const page=await host.page();
-  try{
-    await page.route('http://dialog.test/**',route=>{
-      const file=new URL(route.request().url()).pathname.slice(1);
-      return route.fulfill({path:path.join(stage,'core',file),contentType:file.endsWith('.js')?'text/javascript':'text/html'});
-    });
-    await page.evaluate(()=>{
-      window.host.modes.panel='fullscreen';
-      window.host.snapshots.panel={};
-      const frame=document.createElement('iframe');
-      frame.id='panel';frame.style='width:510px;height:680px';
-      frame.src='http://dialog.test/panel-app.html?source=panel';document.body.append(frame);
-    });
-    await page.waitForFunction(()=>host.initializations.length>0);
-    const frame=page.frameLocator('#panel');
-    const bind=s=>notify(page,'ui/notifications/tool-input',{arguments:{session_id:s.session_id}});
-    for(const mode of ['detail','search']){
-      await bind(a);
-      await frame.locator('#task-title').filter({hasText:'来源甲'}).waitFor();
-      const modal=frame.locator(mode==='detail'?'#step-dialog':'#step-search-dialog');
-      if(mode==='detail')await frame.locator('#step-list [data-step-id="row-1"] .plan-title').click();
-      else{await frame.locator('#step-search-open').click();await frame.locator('#step-search').fill('来源甲清单');}
-      await modal.waitFor();
-      // The next genuine five-second poll sends A's request while the modal is open.
-      await page.evaluate(()=>window.host.holdExecution={frame:'panel',name:'get_progress_view'});
-      await page.waitForFunction(()=>window.host.heldExecution.length===1,null,{timeout:12000});
-      await bind(b);await modal.waitFor({state:'hidden'});
-      await frame.locator('#task-title').filter({hasText:'来源乙'}).waitFor();
-      await page.evaluate(()=>window.host.heldExecution.shift()());
-      await page.waitForFunction(()=>host.calls.filter(c=>c.heldAt).every(c=>c.completedAt||c.error));
-      await send(page,await read(host,a.session_id));await repaint(frame);
-      assert.equal(await frame.locator('#task-title').innerText(),'来源乙');
-      assert.equal(await modal.isVisible(),false);
-      await frame.locator('#step-search-open').click();
-      assert.equal(await frame.locator('#step-search').inputValue(),'');
-      await frame.locator('#search-dialog-close').click();
-      const trigger=frame.locator('#step-list [data-step-id="row-1"] .plan-title');
-      await trigger.click();
-      assert.match(await frame.locator('#detail-name').innerText(),/来源乙清单/);
-      await frame.locator('#step-detail-back').click();
-    }
-    facts.push('On generated Cindy panel, rebinding with either modal open closes it, clears the old search, and displays the new session; late genuine poll and old host notification cannot reopen or overwrite details.');
-  }finally{await page.close();}
-}
 async function main(){
   const host=await createHost(), tmp=fs.mkdtempSync(path.join(os.tmpdir(),'task-dialog-'));
   try{
     const a=await fixture(host,'来源甲'),b=await fixture(host,'来源乙');
     await interact(host,a,b);
-    const stage=path.join(tmp,'stage');
-    execFileSync('python3',[path.join(plugin,'cindy/prepare.py'),'--stage',stage]);
-    await rebind(host,stage,a,b);
     assert.deepEqual(host.errors,[]);
     const source=hash(fs.readFileSync(path.join(plugin,'app.html')));
-    const report={source,served:hash(host.html),panel:hash(fs.readFileSync(path.join(stage,'core/panel-app.js'))),facts};
+    const report={source,served:hash(host.html),facts};
     if(out){fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'dialog-facts.json'),JSON.stringify(report,null,2)+'\n');}
     console.log('Modal interaction and session isolation passed. '+JSON.stringify(report));
   }finally{await host.close();fs.rmSync(tmp,{recursive:true,force:true});}

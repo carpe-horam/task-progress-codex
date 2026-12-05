@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const {createHost}=require('./browser_host.cjs');
-const out=process.env.TASK_PROGRESS_BROWSER_ARTIFACTS||path.resolve(__dirname,'../.cindy-build/ux-acceptance/task-details-review');
+const out=process.env.TASK_PROGRESS_BROWSER_ARTIFACTS||path.resolve(__dirname,'../.task-progress-test-artifacts/task-details-review');
 const MAIN={execution_mode:'main_session',self_execution_reason:'Isolated task-detail acceptance fixture'};
 const SUB={execution_mode:'subagent',complexity:'complex',tool_identifier:'collaboration.spawn_agent',
   dispatch_text:'检查移动端任务详情，提交可复核的结果和证据。',model:'fixture-model',reasoning_effort:'high'};
@@ -181,7 +181,7 @@ async function main(){
   const host=await createHost();
   try{
     const fixture=await makeFixtures(host);
-    const manifest={source:'Production app + isolated real Python backend; not native Cindy',
+    const manifest={source:'Production app + isolated real Python backend',
       sourceAppSha256:sourceSha,resourceHtmlSha256:crypto.createHash('sha256').update(host.html).digest('hex'),
       current:fixture.current,archive:fixture.archiveBinding,attempts:fixture.attempts,scenes:scenarios.map(s=>s.name).concat(['group','historical-task'])};
     fs.writeFileSync(path.join(out,'fixture-manifest.json'),JSON.stringify(manifest,null,2));
@@ -206,7 +206,7 @@ async function main(){
     fs.writeFileSync(path.join(out,'RESULTS.md'),[
       '# Task detail acceptance',
       '',
-      'Evidence: actual production UI loaded through an isolated MCP Apps browser host and real Python backend. This suite does not claim native Cindy desktop acceptance.',
+      'Evidence: actual production UI loaded through an isolated MCP Apps browser host and real Python backend.',
       '',
       '- Passed: '+results.length+' scenarios (8 states × 3 widths × 2 themes).',
       '- Widths: 320, 390 and 900 pixels; light and dark.',
@@ -218,7 +218,7 @@ async function main(){
       '| --- | --- | --- | --- |',
       ...allScenes.map(scene=>'| '+scene.name+' | 6 / 6 | ['+scene.name+']('+scene.name+'-390-dark.png) | [Opened records]('+scene.name+'-390-dark-records.png) |'),
       '',
-      'Checks: plain result text, no horizontal overflow, readable text size, no internal IDs or raw timing by default, no contradictory accepted-state notices, accepted/open stays unresolved, reject reason preserved, real evidence and raw attempt/review identities remain accessible, title revision history remains reachable. Adapter-specific title editing is covered separately by the Cindy panel suite.',
+      'Checks: plain result text, no horizontal overflow, readable text size, no internal IDs or raw timing by default, no contradictory accepted-state notices, accepted/open stays unresolved, reject reason preserved, real evidence and raw attempt/review identities remain accessible, title revision history remains reachable.',
       '',
       'See report.json for per-scene metrics and exact visible text. fixture-full.json preserves the full isolated backend receipt used by companion export checks.',
       '',

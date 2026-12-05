@@ -11,7 +11,7 @@
   <a href="README.en.md">English</a>
 </p>
 
-<p align="center"><sub>Cindy / Codex / DeepSeekRuntime · 任务数据本机保存 · Excel / HTML 导出 · MIT 开源</sub></p>
+<p align="center"><sub>Codex / DeepSeekRuntime · 任务数据本机保存 · Excel / HTML 导出 · MIT 开源</sub></p>
 
 ## 让长任务，也有清晰的进展
 
@@ -36,7 +36,6 @@
 
 [下载或检出 v0.3.10 源码](https://github.com/carpe-horam/task-progress-codex/releases/tag/v0.3.10)。该 release 是源码版，没有安装附件。以下路径均相对于解压或克隆后的仓库。
 
-- **Cindy**：按 [Cindy 构建说明](plugins/task-progress/cindy/README.md)运行 `prepare.py --stage`，将生成目录交给 Cindy Forge 打包，再在 Cindy 中安装产出的插件。
 - **Codex**：需要支持插件和 stdio MCP 的 Codex，及 PATH 中名为 `python` 的 Python 3。执行：
 
   ```sh
@@ -71,6 +70,8 @@ python3 plugins/task-progress/progress_widget.py --ensure-service
 
 左栏列出本机服务中的当前、并行和历史任务，支持搜索与自动更新；右侧直接复用原版进度面板，默认黑色。可单任务查看或最多 8 项平铺，只有选中的卡片允许内部滚动。置顶、紧凑窗和明暗主题都在左栏。导出文件保存到 `Downloads/Task Progress Exports`；关闭窗口不停止任务。
 
+宿主没有可靠完成信号时，用户可在单任务页面选择“确认会话已结束”。确认仅将所选记录放入历史并保存审计，不会把未解决子任务或待验收结果标成成功；任务内容变化后须重新确认。
+
 `/open-progress-widget` 默认从当前 Agent 会话的 Task Progress 回执恢复身份，传入 `--session <session_id> --task-instance <task_instance_id>`，直接选中本会话任务；也可用这两个参数指定历史或并行实例。没有可确认的身份时才打开任务列表；直接运行不带定位参数的命令也显示列表。`--check` 只检查服务与任务定位，不打开窗口或返回访问凭据。独立复制 Skill 仍需先安装后台服务。浮窗在命令执行的 macOS 桌面打开，不会打开浏览器；远程无桌面环境不能直接显示本机控件，其他独立存储中的任务不会自动汇入此服务。
 
 ## 从规划到交付
@@ -93,7 +94,6 @@ python3 plugins/task-progress/progress_widget.py --ensure-service
 | **临时插入工作** | “把整理使用文档加入队列，当前任务完成后再做。” |
 | **交付与复盘** | “检查是否还有未解决任务，汇总验收结果，然后打开进度面板供我导出报告。” |
 
-Cindy 默认委派给宿主原生子智能体。后续轮次需要复用同一执行会话及其上下文时，Lead 创建或复用 Orca Worker，并在主任务树记录回执及验收。详见 [Cindy Orca Worker 路由](plugins/task-progress/skills/track-progress/references/cindy-orca-worker.md)。
 
 ## 它如何与你的智能体配合
 
@@ -104,7 +104,7 @@ Cindy 默认委派给宿主原生子智能体。后续轮次需要复用同一�
 
 - **状态来自实际记录。** 面板随智能体写入的进展更新；插件不会自行唤醒或控制宿主 agent，也不会自动执行待办任务。
 - **提交后还要复核。** 「待主会话验收」表示执行者已提交结果，需要主会话检查；任务执行结束不代表全部问题已解决。
-- **展示取决于宿主支持。** Cindy 使用插件面板，Codex 使用 MCP Apps，DeepSeekRuntime 在会话中展示进度卡片。
+- **展示取决于宿主支持。** Codex 使用 MCP Apps，DeepSeekRuntime 在会话中展示进度卡片。
 
 需要了解验收契约、执行尝试与协作边界，请阅读[执行与职责协议](docs/responsibility-protocol.md)。
 

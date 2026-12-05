@@ -140,74 +140,16 @@ async function runSurface(browser, stage, panel) {
 }
 
 // Replay the same host-session ID across three bindings through the actual panel adapter.
-async function runOuterPanel(browser, stage, staleError) {
-  const page=await browser.newPage({viewport:{width:320,height:640},colorScheme:'dark'});
-  page.setDefaultTimeout(5000);
-  const errors=[]; page.on('pageerror',error=>errors.push(error.message));
-  await page.route('http://panel.test/**',route=>{
-    const file=new URL(route.request().url()).pathname.slice(1);
-    if (!['panel.html','panel.css','panel.js','core/panel-app.html','core/panel-app.js'].includes(file)) return route.abort();
-    return route.fulfill({path:path.join(stage,file)});
-  });
-  await page.addInitScript(()=>{
-    if (top!==self) return;
-    const raw=window.fetch, channel=new BroadcastChannel('task-progress-panel'), reads=new Map();
-    let session='';
-    window.outerReads=reads; window.receipts=[];
-    window.fetch=(url,...rest)=>{
-      if(url==='/kv') return Promise.resolve(Response.json({taskProgressActiveHostSessionId:'host-'+session,taskProgressSessionsByHostSession:{['host-'+session]:session}}));
-      if(url==='cindy-ghost://task-progress/wake') return Promise.resolve(new Response(''));
-      return raw(url,...rest);
-    };
-    window.outerBind=(value,receipt)=>{
-      session=value; channel.postMessage({type:'bind-session',session_id:value,receipt_id:receipt,host_session_id:'host-'+value,trigger:'session-switch'});
-    };
-    window.finishOuter=(requestId,title,error)=>{
-      const sid=reads.get(requestId);
-      const progress={session_id:sid,task_instance_id:sid+'-task',task_title:title,status:'in_progress',steps:[{text:'核对进度',status:'in_progress'}]};
-      channel.postMessage(error?{type:'panel-tool-error',requestId,message:error}:{type:'panel-tool-result',requestId,result:{structuredContent:{session_id:sid,state_revision:1,progress}}});
-    };
-    channel.onmessage=({data})=>{
-      if (data.type==='panel-refresh-result') window.receipts.push(data);
-      if (data.type!=='panel-tool-request') return;
-      if (data.name==='get_progress_view') reads.set(data.requestId,data.arguments.session_id);
-      else channel.postMessage({type:'panel-tool-result',requestId:data.requestId,result:{structuredContent:{}}});
-    };
-  });
-  try {
-    await page.goto('http://panel.test/panel.html');
-    const frame=page.frameLocator('#progress-app');
-    await frame.locator('#empty h2').filter({hasText:'等待会话'}).waitFor();
-    const bindAndWait = async (session,receipt,count) => {
-      await page.evaluate(([s,r])=>window.outerBind(s,r),[session,receipt]);
-      await page.waitForFunction(expected=>window.outerReads.size>=expected,count);
-      return page.evaluate(()=>[...window.outerReads.keys()]);
-    };
-    const oldA=await bindAndWait('A','first-A',2);
-    await bindAndWait('B','middle-B',4);
-    const all=await bindAndWait('A','current-A',6);
-    for (const id of all.slice(4)) await page.evaluate(id=>window.finishOuter(id,'重新进入 A 的最新任务'),id);
-    await frame.locator('#task-title').filter({hasText:'重新进入 A 的最新任务'}).waitFor();
-    for (const id of oldA) await page.evaluate(([id,fail])=>window.finishOuter(id,'旧快照残留',fail?'上个会话的迟到错误':null),[id,staleError]);
-    await page.waitForFunction(()=>window.receipts.some(r=>r.receipt_id==='first-A'&&r.status==='skipped_session_changed'));
-    assert.equal(await page.locator('#panel-status').isVisible(),false);
-    await observe(page,frame,'outer-aba-late-'+(staleError?'error':'success'),{task:'重新进入 A 的最新任务'});
-    assert.deepEqual(errors,[]);
-  } finally { await page.close(); }
-}
-
 async function main() {
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'task-progress-read-states-')),stage=path.join(tmp,'stage');
   let browser;
   try {
     if (output) fs.mkdirSync(output,{recursive:true});
-    execFileSync('python3',[path.join(plugin,'cindy/prepare.py'),'--stage',stage]);
-    const sources=Object.fromEntries([path.join(plugin,'app.html'),path.join(stage,'core/app.html'),path.join(stage,'core/panel-app.html'),path.join(stage,'core/panel-app.js'),path.join(stage,'panel.js')].map(file=>[file.startsWith(stage)?path.relative(stage,file):'shared/app.html',hash(fs.readFileSync(file))]));
+    const sources={'shared/app.html':hash(fs.readFileSync(path.join(plugin,'app.html')))};
     browser=await chromium.launch({channel:process.env.TASK_PROGRESS_BROWSER_CHANNEL||'chrome',headless:true});
-    for (const panel of [false,true]) await runSurface(browser,stage,panel);
-    for (const staleError of [false,true]) await runOuterPanel(browser,stage,staleError);
+    await runSurface(browser,stage,false);
     if (output) fs.writeFileSync(path.join(output,'startup-facts.json'),JSON.stringify({sources,shots,transport:'Intercepted local iframe host messages, no backend service'},null,2)+'\n');
-    console.log('Startup and session rebind passed on shared app and generated Cindy panel. '+JSON.stringify(sources));
+    console.log('Startup and session rebind passed on shared app. '+JSON.stringify(sources));
   } finally {
     await browser?.close();fs.rmSync(tmp,{recursive:true,force:true});
   }

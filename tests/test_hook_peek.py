@@ -1,4 +1,4 @@
-"""The Cindy composition hook reads reminder facts without changing task state."""
+"""The host composition hook reads reminder facts without changing task state."""
 import importlib.util
 import json
 from pathlib import Path

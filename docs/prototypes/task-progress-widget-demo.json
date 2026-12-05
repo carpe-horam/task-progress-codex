@@ -64,7 +64,7 @@
   {
     "id": "worker",
     "title": "Worker 协同通信规则",
-    "source": "Cindy Worker",
+    "source": "DeepSeekRuntime",
     "time": "2 分钟前",
     "status": "review",
     "description": "双向通信默认尝试插话，依据真实投递回执处理排队。",
@@ -154,7 +154,7 @@
   {
     "id": "runtime",
     "title": "Runtime 任务状态同步",
-    "source": "Cindy Worker",
+    "source": "DeepSeekRuntime",
     "time": "8 分钟前",
     "status": "running",
     "description": "让执行状态、等待原因和验收结果在各端保持一致。",
@@ -244,7 +244,7 @@
   {
     "id": "restore",
     "title": "任务恢复与历史查看",
-    "source": "Cindy Worker",
+    "source": "DeepSeekRuntime",
     "time": "19 分钟前",
     "status": "ready",
     "description": "恢复任务时保留计划与执行记录，切换查看不改变任务归属。",

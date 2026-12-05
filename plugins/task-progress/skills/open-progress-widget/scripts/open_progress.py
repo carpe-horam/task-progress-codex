@@ -98,7 +98,7 @@ def open_widget(url):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--session', help='Select a Task Progress session; omit to show the local task catalogue')
-    parser.add_argument('--source', choices=('codex', 'cindy', 'dsh', 'unknown'), default=DEFAULT_SOURCE,
+    parser.add_argument('--source', choices=('codex', 'dsh', 'unknown'), default=DEFAULT_SOURCE,
                         help='Show only this host source; unclassified legacy tasks are separate')
     parser.add_argument('--task-instance', help='Select one exact task instance within --session')
     parser.add_argument('--check', action='store_true', help='Check service/session access without opening a widget')

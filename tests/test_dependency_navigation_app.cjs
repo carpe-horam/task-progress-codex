@@ -14,14 +14,6 @@ async function main() {
   const view=()=>host.rawRpc('get_progress_view',{session_id:binding.session_id,include_history:true});
   const page=await host.page({hasTouch:true});
   const frame=await host.mount(page,'main',await view(),'fullscreen');
-  if(process.env.TASK_PROGRESS_DEPENDENCY_CINDY) {
-    const html=fs.readFileSync(path.join(__dirname,'../plugins/task-progress/cindy/core/app.html'),'utf8').replace('<html lang="zh-CN">','<html lang="zh-CN" data-navigation-adapter="cindy">')
-      // srcdoc has no URL query; supply the same source query as the real panel URL.
-      .replace("new URLSearchParams(location.search).get('source')", "new URLSearchParams('source=panel').get('source')");
-    await page.locator('#main').evaluate((el,html)=>el.srcdoc=html,html);
-    await page.waitForFunction(()=>document.getElementById('main').contentDocument.documentElement.dataset.navigationAdapter==='cindy');
-    await frame.locator('.dependency-link').first().waitFor();
-  }
   const rows=(id,instance=binding.task_instance_id)=>frame.locator('#step-list [data-step-id="'+id+'"][data-instance="'+instance+'"]').locator(':scope.plan-row, :scope > .plan-branch-head');
   const consumer=rows('consumer'),group=rows('group'),a=rows('a'),b=rows('b');
   const buttons=consumer.locator('.dependency-link');
@@ -211,6 +203,6 @@ async function main() {
   await page.evaluate(()=>document.getElementById('main').contentWindow.postMessage({jsonrpc:'2.0',id:'navigation-teardown',method:'ui/resource-teardown'},'*'));
   await frame.locator('.dependency-connections').waitFor({state:'hidden'});
   assert.deepEqual(host.errors,[]);
-  console.log(JSON.stringify({pass:true,adapter:process.env.TASK_PROGRESS_DEPENDENCY_CINDY?'cindy':'shared',checks:['visible tree numbers','collapsed target reveal','summary does not toggle','multiple dependencies','keyboard and Escape','no RPC navigation','notification/manual/actual timer refresh and changed long title preserve selected edge and geometry','filter clears hidden edge','320/360/430px touch switching, repeat tap, refresh and endpoint geometry','light/dark and reduced motion','resolved edge clears trace','history scope isolation','parallel instance isolation and inherited prerequisites','main-session serial wait, branch reveal, touch, refresh and occupant switch','graph readiness unchanged by serial navigation','missing target disabled','teardown clears trace']}));
+  console.log(JSON.stringify({pass:true,adapter:'shared',checks:['visible tree numbers','collapsed target reveal','summary does not toggle','multiple dependencies','keyboard and Escape','no RPC navigation','notification/manual/actual timer refresh and changed long title preserve selected edge and geometry','filter clears hidden edge','320/360/430px touch switching, repeat tap, refresh and endpoint geometry','light/dark and reduced motion','resolved edge clears trace','history scope isolation','parallel instance isolation and inherited prerequisites','main-session serial wait, branch reveal, touch, refresh and occupant switch','graph readiness unchanged by serial navigation','missing target disabled','teardown clears trace']}));
 }
 main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(host)await host.close()});

@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080b12">
-<title>Task Progress · Cindy、Codex 与 DeepSeekRuntime 的任务进度面板</title>
-<meta name="description" content="在任务树上查看 AI 的分工、依赖与验收证据。体验交互演示，或为 Cindy、Codex 和 DeepSeekRuntime 安装 Task Progress。">
+<title>Task Progress · Codex 与 DeepSeekRuntime 的任务进度面板</title>
+<meta name="description" content="在任务树上查看 AI 的分工、依赖与验收证据。体验交互演示，或为 Codex 和 DeepSeekRuntime 安装 Task Progress。">
 <link rel="stylesheet" href="assets/site.css"><script src="assets/site.js" defer></script>
 </head>
 <body>
@@ -12,7 +12,7 @@
 <header class="nav-wrap"><nav class="nav shell" aria-label="主导航"><a class="brand" href="#" aria-label="Task Progress 首页"><span class="brand-icon" aria-hidden="true">⌘</span> Task Progress</a><div class="nav-links"><a href="#demo">交互演示</a><a href="#features">功能</a><a href="guide.html">使用手册 ↗</a></div><a class="nav-cta" href="#install">开始使用 <span>↗</span></a></nav></header>
 <main id="main">
 <section class="hero shell">
-<div class="eyebrow"><span class="signal"></span> Cindy · Codex · DeepSeekRuntime <span class="eyebrow-line"></span></div>
+<div class="eyebrow"><span class="signal"></span> Codex · DeepSeekRuntime <span class="eyebrow-line"></span></div>
 <h1>一张任务树，<br><span class="gradient-text">看清工作进度。</span></h1>
 <p class="hero-copy">谁在执行，哪一步还在等，哪些结果已经验收？<br>展开工作包，就能查看分工、前置依赖和交付证据。</p>
 <div class="hero-actions"><a class="button primary" href="#install">选择安装方式 <span>↗</span></a><a class="button quiet" href="#demo"><span class="play-icon">▷</span> 亲手推进一个任务</a></div>
@@ -29,7 +29,7 @@
 </div>
 </div></div>
 <div class="playground-controls"><div><span class="kicker" id="scenario-step">DEMO CONTROLS</span><p id="scenario-description"><span id="event-message" role="status" aria-live="polite">你来推进，面板实时响应。</span></p></div><div class="demo-controls"><button class="button primary small" id="advance">推进一步 <span>→</span></button><button class="button secondary small" id="autoplay" aria-pressed="false">▷ 自动演示</button><button class="reset" id="reset" aria-label="重置当前演示">↻ 重置</button></div></div>
-<p class="demo-disclaimer">演示使用插件界面和模拟任务。并行场景展示原生子智能体流程。Cindy 默认使用原生子智能体，跨轮复用执行会话时使用 Orca Worker。导出报告请在安装后的面板中操作。<a href="guide.html">阅读使用手册 ↗</a></p>
+<p class="demo-disclaimer">演示使用插件界面和模拟任务。并行场景展示原生子智能体流程。导出报告请在安装后的面板中操作。<a href="guide.html">阅读使用手册 ↗</a></p>
 </section>
 <section id="features" class="features shell">
 <div class="section-top"><div><h2>从拆分工作到验收结果</h2></div></div>
@@ -44,11 +44,7 @@
       <a class="text-link" href="https://github.com/carpe-horam/task-progress-codex/releases/latest">查看 GitHub 发布说明 ↗</a>
     </div>
     <div class="install-steps">
-      <details class="requirements" id="install-cindy" open>
-        <summary>Cindy<span aria-hidden="true">+</span></summary>
-        <p>GitHub 提供插件源码。从发布标签检出仓库，在仓库根目录按构建说明生成干净的打包目录，交给 Cindy Forge 打包，然后在 Cindy 中安装生成的插件。</p>
-        <a href="https://github.com/carpe-horam/task-progress-codex/blob/main/plugins/task-progress/cindy/README.md">Cindy 构建与打包步骤 ↗</a>
-      </details>
+
       <details class="requirements" id="install-codex">
         <summary>Codex<span aria-hidden="true">+</span></summary>
         <p>需要支持插件和 stdio MCP 的 Codex，且其 PATH 中的 <code>python</code> 指向 Python 3。交互面板需要 MCP Apps 支持。</p>
@@ -71,9 +67,9 @@ codex plugin add task-progress@task-progress-codex</code></pre>
     </div>
   </div>
 </section>
-<section class="faq shell" id="faq"><div><span class="kicker">常见问题</span><h2>开始之前，<br>你可能想知道。</h2></div><div class="faq-list"><details><summary>它会替我自动执行任务吗？<span>+</span></summary><p>宿主中的智能体负责规划、执行和协调。Task Progress 记录任务状态、依赖和证据。Cindy Lead 获准后可委派给原生子智能体，需要跨轮复用时可选择 Orca Worker，并独立验收结果。</p></details><details><summary>我的任务数据保存在哪里？<span>+</span></summary><p>任务数据保存在本机，各个会话分别记录进度。你可以通过面板导出 Excel 和 HTML 报告。</p></details><details><summary>进度 100%，就代表全部完成了吗？<span>+</span></summary><p>百分比表示已解决且验收完成的叶任务比例。子任务全部完成后，仍需要主会话对整体结果做综合验收。</p></details><details><summary>适合用在哪些任务里？<span>+</span></summary><p>功能开发、Bug 排查、重构和多智能体协作，都适合用它跟踪多步骤工作。简单问答不需要建立任务树。</p></details></div></section>
+<section class="faq shell" id="faq"><div><span class="kicker">常见问题</span><h2>开始之前，<br>你可能想知道。</h2></div><div class="faq-list"><details><summary>它会替我自动执行任务吗？<span>+</span></summary><p>宿主中的智能体负责规划、执行和协调。Task Progress 记录任务状态、依赖和证据。主会话在获准后可委派工作并独立验收结果。</p></details><details><summary>我的任务数据保存在哪里？<span>+</span></summary><p>任务数据保存在本机，各个会话分别记录进度。你可以通过面板导出 Excel 和 HTML 报告。</p></details><details><summary>进度 100%，就代表全部完成了吗？<span>+</span></summary><p>百分比表示已解决且验收完成的叶任务比例。子任务全部完成后，仍需要主会话对整体结果做综合验收。</p></details><details><summary>适合用在哪些任务里？<span>+</span></summary><p>功能开发、Bug 排查、重构和多智能体协作，都适合用它跟踪多步骤工作。简单问答不需要建立任务树。</p></details></div></section>
 </main>
-<footer class="site-footer shell"><a class="brand" href="#"><span class="brand-icon">⌘</span> Task Progress</a><span>Cindy · Codex · DeepSeekRuntime</span><div><a href="guide.html">交互手册</a><a href="https://github.com/carpe-horam/task-progress-codex/issues">反馈</a><a href="https://github.com/carpe-horam/task-progress-codex/blob/main/LICENSE">MIT License</a></div></footer>
+<footer class="site-footer shell"><a class="brand" href="#"><span class="brand-icon">⌘</span> Task Progress</a><span>Codex · DeepSeekRuntime</span><div><a href="guide.html">交互手册</a><a href="https://github.com/carpe-horam/task-progress-codex/issues">反馈</a><a href="https://github.com/carpe-horam/task-progress-codex/blob/main/LICENSE">MIT License</a></div></footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <noscript><p class="no-script">启用 JavaScript 可体验互动演示与复制功能。安装命令和使用手册仍可直接阅读。</p></noscript>
 </body></html>

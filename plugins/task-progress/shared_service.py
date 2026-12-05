@@ -34,18 +34,13 @@ WidgetStore = _widget_module.WidgetStore
 def runtime_compatibility(root=None):
     """Identity of the shared protocol/engine, independent of host packaging.
 
-    Cindy's sole server adaptation selects ghost.json instead of plugin.json.
-    UI assets and service-manager wrappers are deliberately not protocol input;
-    Cindy remains the preferred runtime when both hosts are installed.
+    UI assets and service-manager wrappers are deliberately not protocol input.
     """
     root = Path(root or Path(__file__).parent)
     digest = hashlib.sha256()
-    for name in ('shared_service.py', 'widget_store.py', 'server.py',
+    for name in ('shared_service.py', 'widget_store.py', 'codex_session_binding.py', 'server.py',
                  'execution_lifecycle.py', 'execution_worker.py', 'legacy_history.py'):
         data = (root / name).read_bytes()
-        if name == 'server.py':
-            data = data.replace(b'PLUGIN_MANIFEST_PATH = Path(__file__).with_name("ghost.json")',
-                                b'PLUGIN_MANIFEST_PATH = Path(__file__).with_name(".codex-plugin") / "plugin.json"')
         digest.update(name.encode() + b'\0' + data + b'\0')
     return digest.hexdigest()
 
@@ -155,6 +150,27 @@ class SharedMCPServer(ThreadingHTTPServer):
         if source is not None and source not in self.widget_store.SOURCES[:-1]:
             return self.core._err(message.get('id') if isinstance(message, dict) else None,
                                   -32602, 'Invalid client source.')
+        if isinstance(message, dict) and message.get('method') == 'task-progress/sync-host-archive':
+            params = message.get('params')
+            if (source != 'dsh' or message.get('jsonrpc') != '2.0' or 'id' not in message
+                    or not isinstance(params, dict) or set(params) != {'session_id', 'host_session_id'}
+                    or not isinstance(params['host_session_id'], str) or not 1 <= len(params['host_session_id']) <= 256):
+                return self.core._err(message.get('id'), -32602, 'Invalid host archive request.')
+            try:
+                sid = self.core._normalize_session_id(params['session_id'])
+                with self.core._session_lock(sid):
+                    if self.widget_store.session_source(sid) != 'dsh' or self.core._read(sid) is None:
+                        raise ValueError('Session unavailable in this source.')
+                    marker = self.core._read_host_archive(sid)
+                    if marker and (marker.get('source'), marker.get('host_session_id')) != ('dsh', params['host_session_id']):
+                        raise ValueError('Conflicting host archive binding.')
+                    if marker is None:
+                        marker = {'source': 'dsh', 'host_session_id': params['host_session_id'],
+                                  'reason': 'host_session_archived', 'archived_at': self.core._now()}
+                        self.core._atomic_json(self.core._host_archive_file(sid), marker)
+                return self.core._ok(message['id'], {'session_id': sid, 'archived': True})
+            except (ValueError, OSError, self.core.ProgressError):
+                return self.core._err(message.get('id'), -32602, 'Host archive could not be synchronized.')
         if isinstance(message, dict) and message.get('method') == 'task-progress/register-source':
             if message.get('jsonrpc') != '2.0' or 'id' not in message:
                 return self.core._err(message.get('id'), -32600, 'Invalid source registration envelope.')
@@ -261,7 +277,7 @@ class SharedMCPServer(ThreadingHTTPServer):
                 "instance_id": self.instance_id, "runtime_path": str(Path(__file__).resolve()),
                 "port": self.server_port, "uptime_seconds": round(time.time() - self.started_at, 3),
                 "request_count": count, "runtime_compatibility": self.compatibility_id,
-                "runtime_host": "cindy" if self.core.PLUGIN_MANIFEST_PATH.name == "ghost.json" else "codex"}
+                "runtime_host": "codex"}
 
 
 class MCPRequestHandler(BaseHTTPRequestHandler):
@@ -358,10 +374,10 @@ class MCPRequestHandler(BaseHTTPRequestHandler):
             self._reply(404, {"error": "Unknown endpoint."})
 
     def do_POST(self):
-        widget = self.path == "/widget/rpc"
+        widget = self.path in ("/widget/rpc", "/widget/archive", "/widget/confirm-session-end")
         if not self._guard(widget=widget):
             return
-        if self.path not in ("/mcp", "/widget/open", "/widget/rpc"):
+        if self.path not in ("/mcp", "/widget/open", "/widget/rpc", "/widget/archive", "/widget/confirm-session-end"):
             self._reply(404, {"error": "Unknown endpoint."}); return
         if self.headers.get_content_type() != "application/json":
             self._reply(415, {"error": "Use application/json."}); return
@@ -387,6 +403,25 @@ class MCPRequestHandler(BaseHTTPRequestHandler):
         except (TimeoutError, socket.timeout):
             self._reply(408, {"error": "Request body timed out."}); return
         self.server.record_request()
+        if self.path == "/widget/confirm-session-end":
+            try:
+                if not isinstance(message, dict) or set(message) != {'session_id', 'task_instance_id', 'fingerprint'}:
+                    raise ValueError('无效的确认请求。')
+                result = self.server.widget_store.confirm_session_end(message['session_id'], message['task_instance_id'],
+                    message['fingerprint'], self.widget_access['source'])
+                self._reply(200, result)
+            except (ValueError, TypeError, AttributeError, self.server.core.ProgressError) as error:
+                self._reply(400, {'error': str(error)})
+            return
+        if self.path == "/widget/archive":
+            try:
+                if not isinstance(message, dict) or set(message) != {'session_ids'}:
+                    raise ValueError('Invalid archive request.')
+                results = self.server.widget_store.archive_selected(message['session_ids'], self.widget_access['source'])
+                self._reply(200, {'sessions': results})
+            except (ValueError, TypeError, self.server.core.ProgressError) as error:
+                self._reply(400, {'error': str(error)})
+            return
         if self.path == "/widget/open":
             try:
                 if not isinstance(message, dict) or set(message) - {'session_id', 'task_instance_id', 'source'}:

@@ -267,7 +267,7 @@ class DshBundlePackagingTest(unittest.TestCase):
         # Host: per-session map fed by the tool run context.
         self.assertIn("const bindings = new Map()", host)
         self.assertIn("exec?.agent?.id", host)
-        self.assertIn("remember(exec?.agent?.id, session, !READ_TOOLS.has(toolName))", host)
+        self.assertIn("remember(exec?.agent?.id, session, !READ_TOOLS.has(toolName), verified)", host)
         self.assertIn("bindings.set(hostSession, taskSession)", host)
         # Lookup honours ?dsh= and reports whether the answer was bound.
         self.assertIn("url.searchParams.get('dsh')", host)
@@ -331,55 +331,28 @@ class DshBundleBehaviourTest(unittest.TestCase):
         return json.loads(result.stdout.strip().splitlines()[-1])
 
     def test_bindings_survive_a_restart(self):
-        """The map was memory-only, so a restart emptied every conversation's tab.
-
-        Task data lives on disk in the shared service; the only plugin-owned state
-        is the conversation -> session binding, so it is written atomically next to
-        that data and read back on mount.
-        """
+        """Transactional records survive a new reader and migrate legacy data."""
         script = f"""
         import {{ mkdirSync, writeFileSync }} from 'node:fs'
         import {{ join }} from 'node:path'
         const module = await import({json.dumps(str(BUNDLE / "lib" / "index.js"))})
-        const dir = '/tmp/dsh-bindings-test-' + process.pid
+        const store = await import({json.dumps(str(BUNDLE / "lib" / "binding-store.js"))})
+        const dir = '/tmp/dsh-bindings-transaction-' + process.pid
         mkdirSync(dir, {{ recursive: true }})
         const file = join(dir, 'bindings.json')
-        const state = {{
-          bindings: new Map([
-            ['session-a', '11111111-1111-4111-8111-111111111111'],
-            ['session-b', '22222222-2222-4222-8222-222222222222'],
-          ]),
-          last: '22222222-2222-4222-8222-222222222222',
-        }}
-        await module.saveBindings(state, file)
+        const a = '11111111-1111-4111-8111-111111111111'
+        const b = '22222222-2222-4222-8222-222222222222'
+        writeFileSync(file, JSON.stringify({{bindings:{{'session-a':a}},verified:{{'session-a':a}},last:a}}))
+        const {{execFileSync}} = await import('node:child_process')
+        execFileSync('python3', [{json.dumps(str(BUNDLE / 'lib' / 'binding_store.py'))}, '--migrate-legacy','--file',file,'--old-writers-stopped'])
+        await store.applyBindingOperations(file, [{{id:'next',kind:'remember',host:'session-b',task:b,verified:true}}])
         const restored = await module.loadBindings(file)
-        const junk = join(dir, 'junk.json')
-        writeFileSync(junk, '{{ not json')
-        const empty = await module.loadBindings(junk)
-        const invalid = join(dir, 'invalid.json')
-        writeFileSync(invalid, JSON.stringify({{ bindings: {{ keep: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', drop: 'nope' }} }}))
-        const filtered = await module.loadBindings(invalid)
-        console.log(JSON.stringify({{
-          restored: [...restored.bindings],
-          last: restored.last,
-          corruptEmpty: empty.bindings.size === 0 && empty.last === null,
-          filtered: [...filtered.bindings],
-        }}))
+        console.log(JSON.stringify({{bindings:[...restored.bindings],verified:[...restored.verified].map(([key,value])=>[key,[...value]]),last:restored.last}}))
         """
         data = self.run_node(script)
-        self.assertEqual(sorted(data["restored"]), [
-            ["session-a", "11111111-1111-4111-8111-111111111111"],
-            ["session-b", "22222222-2222-4222-8222-222222222222"],
-        ])
+        self.assertEqual(sorted(data["bindings"]), [["session-a", "11111111-1111-4111-8111-111111111111"], ["session-b", "22222222-2222-4222-8222-222222222222"]])
+        self.assertEqual(len(data["verified"]), 2)
         self.assertEqual(data["last"], "22222222-2222-4222-8222-222222222222")
-        self.assertTrue(data["corruptEmpty"])
-        # A malformed mapping is dropped instead of being served to a panel.
-        self.assertEqual(data["filtered"], [["keep", "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"]])
-
-        host = (BUNDLE / "lib" / "index.js").read_text(encoding="utf-8")
-        self.assertIn("await loadBindings()", host)
-        self.assertIn("persistSoon()", host)
-        self.assertIn("rename(temporary, file)", host)
 
     def test_parameters_follow_the_dsh_dialect(self):
         script = f"""
@@ -677,6 +650,12 @@ class DshBundleBehaviourTest(unittest.TestCase):
         const session = response()
         await route.handler(request('GET', '/task-progress/session'), session)
 
+        await plugin.createPanelRoute(ctx, bridge,
+          {{ bindingPersistence: {{error:'Stop old writers and run --migrate-legacy'}} }},
+          async () => null)
+        const blocked = response()
+        await routes[1].handler(request('GET', '/task-progress/session?dsh=blocked'), blocked)
+
         const bind = response()
         await route.handler(request('POST', '/task-progress/bind',
           {{ dsh: 'session-a', session: 'task-a' }}), bind)
@@ -724,6 +703,7 @@ class DshBundleBehaviourTest(unittest.TestCase):
           versionInjected: /dsh-task-progress@\\d+\\.\\d+\\.\\d+/.test(page.body),
           statusBody: JSON.parse(status.body),
           sessionBody: JSON.parse(session.body),
+          blockedBody: JSON.parse(blocked.body),
           diagStatus: diag.status,
           bindStatus: bind.status,
           badBindStatus: badBind.status,
@@ -760,6 +740,8 @@ class DshBundleBehaviourTest(unittest.TestCase):
             # A revision lets an open tab notice new work without a remount.
             "revision": 0,
         })
+        self.assertFalse(data["blockedBody"]["bound"])
+        self.assertIn("--migrate-legacy", data["blockedBody"]["binding_error"])
         # Client reports are the only browser-side evidence the host can retain.
         self.assertEqual(data["diagStatus"], 200)
         self.assertEqual(data["bindStatus"], 200)

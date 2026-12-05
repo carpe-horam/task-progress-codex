@@ -29,7 +29,7 @@ def _version_family(value):
 
 def _package_version():
     root = Path(__file__).resolve().parent
-    for manifest in (root / "ghost.json", root / ".codex-plugin/plugin.json"):
+    for manifest in (root / ".codex-plugin/plugin.json",):
         try:
             version = json.loads(manifest.read_text()).get("version")
         except (OSError, ValueError, TypeError):
@@ -40,7 +40,7 @@ def _package_version():
 
 
 def _healthy_newer_compatible_service(manager):
-    """Keep newer daemons, or an equal compatible preferred Cindy runtime."""
+    """Keep newer compatible daemons."""
     try:
         health = manager.health()
     except (ServiceError, OSError, ValueError):
@@ -53,15 +53,6 @@ def _healthy_newer_compatible_service(manager):
         return False
     if running_version > client_version:
         return True
-    # Codex/DSH must not replace Cindy's equivalent shared engine merely
-    # because its manifest, UI or manager wrapper has a different release hash.
-    # Same-host connections still reconcile same-version local updates.
-    if (running_version == client_version and CLIENT_SOURCE in ('codex', 'dsh')
-            and health.get('runtime_host') == 'cindy'):
-        try:
-            return health.get('runtime_compatibility') == runtime_compatibility()
-        except OSError:
-            return False
     return False
 
 
@@ -91,8 +82,7 @@ def forward(message, authorization):
 def main():
     manager = ServiceManager()
     try:
-        # Prefer the compatible Cindy shared engine across host connections.
-        # Otherwise reconcile this package, including same-host new digests.
+        # Reconcile this package, including same-host new digests.
         # Native launchd/systemd/Task Scheduler owns the daemon, never this bridge.
         if not _healthy_newer_compatible_service(manager):
             manager.install()

@@ -11,7 +11,7 @@
   <a href="README.md">简体中文</a>
 </p>
 
-<p align="center"><sub>Cindy / Codex / DeepSeekRuntime · Task data stored locally · Excel / HTML exports · MIT licensed</sub></p>
+<p align="center"><sub>Codex / DeepSeekRuntime · Task data stored locally · Excel / HTML exports · MIT licensed</sub></p>
 
 ## Big tasks. A clear view of the work.
 
@@ -36,7 +36,6 @@ Building a feature, tracking down a stubborn bug, or coordinating several agents
 
 [Download or check out the v0.3.10 source](https://github.com/carpe-horam/task-progress-codex/releases/tag/v0.3.10). This release contains source code and has no attached installer. Paths below are relative to the extracted or cloned repository.
 
-- **Cindy**: follow the [build guide](plugins/task-progress/cindy/README.md) to stage with `prepare.py --stage`, package the staged directory with Cindy Forge, then install the resulting plugin in Cindy.
 - **Codex**: requires plugin and stdio MCP support and Python 3 available as `python` on PATH. Run:
 
   ```sh
@@ -70,6 +69,8 @@ python3 plugins/task-progress/progress_widget.py --ensure-service
 
 The terminal command without selection arguments shows the local task catalogue. The widget reuses the existing progress panel, starts in dark mode and supports up to eight tiled tasks. Only the selected tile scrolls internally; the sidebar folds only when you choose to fold it. It requires Python 3 and Xcode Command Line Tools. It reads tasks from the same local Task Progress service, saves Excel/HTML exports to `Downloads/Task Progress Exports`, and leaves tasks running when closed.
 
+When the host has no reliable completion signal, a user can explicitly confirm that the selected session has ended. This records the confirmation and moves that record to history without changing unresolved tasks or accepting their results; a later task change requires a new confirmation.
+
 ## From planning to delivery
 
 **Plans change. Execution records stay available.** Break down a task, adjust dependencies, retry a failed step or add a new request along the way. The percentage counts resolved, accepted leaf tasks. At 100%, the main session still reviews the overall delivery.
@@ -90,7 +91,6 @@ The terminal command without selection arguments shows the local task catalogue.
 | **Adding work mid-task** | “Queue the user documentation for after the current task.” |
 | **Preparing a handoff** | “Check for unresolved tasks, summarize the acceptance results, then open the progress panel so I can export a report.” |
 
-Cindy delegates to native subagents by default. When follow-on work needs the same execution session and its context, the Lead creates or reuses an Orca Worker and reviews the result in the main task tree. [Cindy Orca Worker workflow](plugins/task-progress/skills/track-progress/references/cindy-orca-worker.md).
 
 ## How it fits into your workflow
 
@@ -101,7 +101,7 @@ The host agent plans, executes and coordinates the work. Task Progress saves and
 
 - **Progress reflects recorded work.** The panel updates as the agent writes progress. The plugin does not wake or control host agents, or execute queued tasks on its own.
 - **Submission still needs review.** “Awaiting main-session review” means the executor has submitted a result for checking. Finishing execution does not mean every issue is resolved.
-- **The host controls presentation.** Cindy uses a plugin panel, Codex uses MCP Apps, and DeepSeekRuntime shows a progress card in the conversation.
+- **The host controls presentation.** Codex uses MCP Apps, and DeepSeekRuntime shows a progress card in the conversation.
 
 See the [execution and responsibility protocol](docs/responsibility-protocol.md) (Chinese) for acceptance contracts, execution attempts and collaboration boundaries.
 
